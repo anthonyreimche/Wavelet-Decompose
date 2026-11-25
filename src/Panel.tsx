@@ -1,0 +1,101 @@
+// The panel: how many scales the photo splits into, what the live view shows,
+// and each scale's opacity, finest first, as GIMP lists the layers.
+//
+// It edits whatever useParamScope hands it: the photo's bag in the dock, a
+// mask's in the Masking panel. A drag writes the value and the draw count
+// live and commits on release, so one gesture is one undo step; each change
+// reads the bag the scope holds now, as drags outrun renders. Showing one
+// scale goes through the live view's values only, so it never reaches the
+// edit, an export or a thumbnail; a mask's panel doesn't offer it.
+
+import { DEFAULT_PARAMS, RANGES, RESIDUAL, RESULT, levels, type View } from "./model";
+import { DRAWS_KEY, OPACITY_KEYS, qualified, readParams, viewPatch } from "./params";
+import { React, api } from "./rt";
+import { SCALE_LABEL } from "./stage";
+
+const TITLE = "Wavelet Decompose";
+const SCALES_TIP =
+  "How many sizes of detail the photo splits into. Scale 1 is the finest; each scale after it holds detail twice the size, and the residual keeps what is coarser still.";
+const scaleTip = (k: number): string =>
+  `Detail about ${2 ** k} px across in the full-size photo. 0% removes it, 100% keeps it, 200% doubles it.`;
+
+const SHOW_TIP =
+  "What the canvas shows: the result, one scale on its own as a grey detail layer, or the residual left once every scale is taken away. Shown here only; the edit keeps the result.";
+const SHOW_RESULT = { value: String(RESULT), label: "Result" };
+const SHOW_RESIDUAL = { value: String(RESIDUAL), label: "Residual" };
+const showScale = (k: number) => ({ value: String(k), label: SCALE_LABEL(k) });
+
+export function WaveletPanel() {
+  const { Slider } = api.components;
+  const { Field, Select, Stack } = api.ui;
+  const scope = api.develop.useParamScope();
+  const params = readParams(scope.getParams());
+  const inMask = scope.maskId !== null;
+  const [view, setView] = React.useState<View>(RESULT);
+  const shown = view > params.scales ? RESULT : view;
+
+  React.useEffect(() => {
+    if (view !== shown) setView(shown);
+  }, [view, shown]);
+
+  React.useEffect(() => {
+    if (inMask) return;
+    api.develop.setViewValues(viewPatch(params, shown));
+  }, [inMask, shown, params.scales]);
+
+  React.useEffect(() => {
+    if (inMask) return;
+    return () => api.develop.setViewValues(null);
+  }, [inMask]);
+
+  const write = (key: string, value: number) => {
+    const current = readParams(scope.getParams());
+    const next =
+      key === "scales"
+        ? { ...current, scales: value }
+        : { ...current, opacity: current.opacity.map((o, k) => (OPACITY_KEYS[k] === key ? value : o)) };
+    scope.setParams({ [qualified(key)]: value, [qualified(DRAWS_KEY)]: levels(next) });
+  };
+
+  return (
+    <Stack gap={6} style={{ padding: 8 }}>
+      <div title={SCALES_TIP}>
+        <Slider
+          label="Scales"
+          value={params.scales}
+          min={RANGES.scales.min}
+          max={RANGES.scales.max}
+          step={RANGES.scales.step}
+          defaultValue={DEFAULT_PARAMS.scales}
+          onChange={(value) => write("scales", value)}
+          onCommit={() => scope.commit(`${TITLE}: Scales`)}
+        />
+      </div>
+      {inMask ? null : (
+        <Field label="Show">
+          <Select
+            ariaLabel="Show"
+            title={SHOW_TIP}
+            value={String(shown)}
+            options={[SHOW_RESULT, ...Array.from({ length: params.scales }, (_, k) => showScale(k + 1)), SHOW_RESIDUAL]}
+            onChange={(value) => setView(Number(value))}
+          />
+        </Field>
+      )}
+      {OPACITY_KEYS.slice(0, params.scales).map((key, k) => (
+        <div key={key} title={scaleTip(k + 1)}>
+          <Slider
+            label={SCALE_LABEL(k + 1)}
+            value={params.opacity[k]}
+            min={RANGES.opacity.min}
+            max={RANGES.opacity.max}
+            step={RANGES.opacity.step}
+            defaultValue={DEFAULT_PARAMS.opacity[k]}
+            onChange={(value) => write(key, value)}
+            onCommit={() => scope.commit(`${TITLE}: ${SCALE_LABEL(k + 1)}`)}
+          />
+        </div>
+      ))}
+    </Stack>
+  );
+}
