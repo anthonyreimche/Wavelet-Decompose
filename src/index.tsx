@@ -29,6 +29,7 @@ export function activate(host: SafelightAPI): void {
     title: "Wavelet Decompose",
     component: WaveletPanel,
     defaultDock: { module: "develop", direction: "right", width: 280 },
+    modules: ["develop"],
     onReset: reset,
     mask: { component: WaveletPanel, owns: [...EDIT_KEYS, DRAWS_KEY].map(qualified) },
   });

@@ -1,7 +1,7 @@
 {
   "id": "wavelet-decompose",
   "name": "Wavelet Decompose",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The photo split into up to seven wavelet detail scales and a residual, each scale with its own opacity: lower a scale to soften skin or blemishes at that size, raise one to bring out texture. Show any scale on its own as a grey detail layer, and use it inside masks.",
   "author": "Anthony Reimche",
   "main": "dist/index.js",

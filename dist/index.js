@@ -267,6 +267,7 @@ function X(e) {
 			direction: "right",
 			width: 280
 		},
+		modules: ["develop"],
 		onReset: Y,
 		mask: {
 			component: K,
