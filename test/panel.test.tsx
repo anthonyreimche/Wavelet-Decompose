@@ -109,10 +109,29 @@ describe("showing one scale", () => {
     expect(rig.viewValues.at(-1)).toBeNull();
   });
 
-  it("isn't offered inside a mask, and a mask's panel never touches the live view's values", () => {
-    const { rig, view } = setup({}, { maskId: "m1" });
-    expect(view.queryByRole("combobox")).toBeNull();
+  it("draws a scale or the residual inside a mask for that mask only, never into its edit", () => {
+    const { rig, picker, show } = setup({ [qualified("scale1")]: 30 }, { maskId: "m1" });
+    expect([...picker().options].map((o) => o.textContent)).toContain("Residual");
+    show("-1");
+    expect(rig.viewValues.at(-1)).toEqual({ [qualified("view")]: -1, [qualified("draws")]: 5 });
+    show("0");
+    expect(rig.viewValues.at(-1)).toBeNull();
+    expect(rig.viewMasks.every((m) => m === "m1")).toBe(true);
+    expect(rig.params()).toEqual({ [qualified("scale1")]: 30 });
+    expect(rig.commits).toEqual([]);
+  });
+
+  it("stops showing it in the mask when the mask's panel closes", () => {
+    const { rig, view, show } = setup({}, { maskId: "m1" });
+    show("2");
     view.unmount();
-    expect(rig.viewValues).toEqual([]);
+    expect(rig.viewValues.at(-1)).toBeNull();
+    expect(rig.viewMasks.at(-1)).toBe("m1");
+  });
+
+  it("shows the photo's view on the photo's values only", () => {
+    const { rig, show } = setup();
+    show("2");
+    expect(rig.viewMasks.every((m) => m === null)).toBe(true);
   });
 });

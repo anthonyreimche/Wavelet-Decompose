@@ -65,6 +65,8 @@ export interface Rig {
   maskBag(id: string): Readonly<Record<string, unknown>> | undefined;
   /** Every value set handed to api.develop.setViewValues, in order. */
   viewValues: (Record<string, unknown> | null)[];
+  /** The mask each of those sets was for, null for the photo's. */
+  viewMasks: (string | null)[];
 }
 
 export interface FakeOptions {
@@ -95,6 +97,7 @@ export function fakeApi(initial: Record<string, unknown> = {}, options: FakeOpti
   const sliderProps = new Map<number, SliderProps>();
   const unregistered: string[] = [];
   const viewValues: (Record<string, unknown> | null)[] = [];
+  const viewMasks: (string | null)[] = [];
   let nextSlider = 0;
 
   function useParamScope(): ParamScope {
@@ -125,7 +128,13 @@ export function fakeApi(initial: Record<string, unknown> = {}, options: FakeOpti
     },
     unregisterProcessingStage: (id) => void unregistered.push(id),
     components: { Slider },
-    develop: { useParamScope, setViewValues: (values) => void viewValues.push(values) },
+    develop: {
+      useParamScope,
+      setViewValues: (values, options) => {
+        viewValues.push(values);
+        viewMasks.push(options?.maskId ?? null);
+      },
+    },
     ui: ui as unknown as FakeMembers["ui"],
     stores: { create, useDevelopStore: develop as unknown as SafelightAPI["stores"]["useDevelopStore"] },
   };
@@ -138,6 +147,7 @@ export function fakeApi(initial: Record<string, unknown> = {}, options: FakeOpti
     commits,
     unregistered,
     viewValues,
+    viewMasks,
     replace: (params) => develop.setState({ paramBag: { ...params } }),
     setMasks: (masks) => develop.setState({ params: { masks } }),
     maskBag: (id) => develop.getState().params.masks.find((m) => m.id === id)?.bag,

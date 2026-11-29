@@ -6,7 +6,8 @@
 // live and commits on release, so one gesture is one undo step; each change
 // reads the bag the scope holds now, as drags outrun renders. Showing one
 // scale goes through the live view's values only, so it never reaches the
-// edit, an export or a thumbnail; a mask's panel doesn't offer it.
+// edit, an export or a thumbnail; a mask's panel sets them for its mask, so
+// only the mask's copy of the stage shows the scale.
 
 import { DEFAULT_PARAMS, RANGES, RESIDUAL, RESULT, levels, type View } from "./model";
 import { DRAWS_KEY, OPACITY_KEYS, qualified, readParams, viewPatch } from "./params";
@@ -30,7 +31,7 @@ export function WaveletPanel() {
   const { Field, Select, Stack } = api.ui;
   const scope = api.develop.useParamScope();
   const params = readParams(scope.getParams());
-  const inMask = scope.maskId !== null;
+  const { maskId } = scope;
   const [view, setView] = React.useState<View>(RESULT);
   const shown = view > params.scales ? RESULT : view;
 
@@ -39,14 +40,10 @@ export function WaveletPanel() {
   }, [view, shown]);
 
   React.useEffect(() => {
-    if (inMask) return;
-    api.develop.setViewValues(viewPatch(params, shown));
-  }, [inMask, shown, params.scales]);
+    api.develop.setViewValues(viewPatch(params, shown), { maskId });
+  }, [maskId, shown, params.scales]);
 
-  React.useEffect(() => {
-    if (inMask) return;
-    return () => api.develop.setViewValues(null);
-  }, [inMask]);
+  React.useEffect(() => () => api.develop.setViewValues(null, { maskId }), [maskId]);
 
   const write = (key: string, value: number) => {
     const current = readParams(scope.getParams());
@@ -71,17 +68,15 @@ export function WaveletPanel() {
           onCommit={() => scope.commit(`${TITLE}: Scales`)}
         />
       </div>
-      {inMask ? null : (
-        <Field label="Show">
-          <Select
-            ariaLabel="Show"
-            title={SHOW_TIP}
-            value={String(shown)}
-            options={[SHOW_RESULT, ...Array.from({ length: params.scales }, (_, k) => showScale(k + 1)), SHOW_RESIDUAL]}
-            onChange={(value) => setView(Number(value))}
-          />
-        </Field>
-      )}
+      <Field label="Show">
+        <Select
+          ariaLabel="Show"
+          title={SHOW_TIP}
+          value={String(shown)}
+          options={[SHOW_RESULT, ...Array.from({ length: params.scales }, (_, k) => showScale(k + 1)), SHOW_RESIDUAL]}
+          onChange={(value) => setView(Number(value))}
+        />
+      </Field>
       {OPACITY_KEYS.slice(0, params.scales).map((key, k) => (
         <div key={key} title={scaleTip(k + 1)}>
           <Slider

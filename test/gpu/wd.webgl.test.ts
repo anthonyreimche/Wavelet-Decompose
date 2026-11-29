@@ -6,6 +6,8 @@
 //  - an untouched edit leaves the frame as it was;
 //  - the levels, each scale's opacity, the views and a render smaller than the
 //    photo (radii between texels) land on the CPU model in src/model.ts;
+//  - a mask's copy shows a view inside the mask only, from view values the
+//    host draws over that mask's bag (Safelight 3.2.9);
 //  - a frame's cost on a 4096 px photo with all seven levels.
 
 import { describe, expect, it } from "vitest";
@@ -13,6 +15,7 @@ import { DEFAULT_PARAMS, MAX_SCALES, RESIDUAL, RESULT, stageOutput, stageResult,
 import { bagPatch, resetPatch, viewPatch } from "@wd/params";
 import { waveletStage } from "@wd/stage";
 import { CURRENT_PROCESS_VERSION } from "@/catalog/process-version";
+import { defaultMaskAdjustments, type Mask } from "@/catalog/types";
 import type { ProcessingStageContribution } from "@/extensions/types";
 import { OPEN_PROBE, builtinStages, floatImage, identityParams, withRenderer } from "@/rendering/webgl/webgl.test-support";
 
@@ -73,18 +76,32 @@ interface Frames {
   data: Record<string, Float32Array>;
 }
 
+/** A mask over the right half of the frame, its step at u = 0.5, holding `bag`. */
+const rightHalf = (bag: Record<string, unknown>): Mask => ({
+  id: "m",
+  name: "m",
+  visible: true,
+  invert: false,
+  opacity: 100,
+  adj: defaultMaskAdjustments(),
+  panels: [],
+  components: [{ id: "right", kind: "linear", mode: "add", invert: false, linear: { x0: 0.5, y0: 0, x1: 0.5001, y1: 0 } }],
+  bag,
+});
+
 function render(
   image: ReturnType<typeof floatImage>,
   bags: Record<string, Record<string, unknown>>,
   stages: ProcessingStageContribution[] = [waveletStage()],
   maxEdge?: number,
+  masks: Record<string, Mask[]> = {},
 ): Frames {
   const out: Frames = { width: 0, height: 0, data: {} };
   withRenderer({ stages: [...builtinStages(), ...stages], pipeline: OPEN_PROBE }, (renderer) => {
     if (maxEdge) renderer.setImage(image, maxEdge);
     else renderer.setImage(image);
-    renderer.setParams(identityParams({ processVersion: CURRENT_PROCESS_VERSION }));
     for (const [name, bag] of Object.entries(bags)) {
+      renderer.setParams(identityParams({ processVersion: CURRENT_PROCESS_VERSION, masks: masks[name] ?? [] }));
       renderer.setContributedParams(bag);
       const frame = renderer.readFloatFrame("pre-output", Infinity, AS_DRAWN);
       if (!frame) throw new Error(`no frame for ${name}`);
@@ -227,6 +244,39 @@ describe("Wavelet Decompose on the GPU", () => {
       expect(stats.moved, c.name).toBeGreaterThan(0.03);
       expectClose(stats, c.name);
     }
+  });
+
+  // The host draws a mask panel's view values over that mask's bag, so the
+  // mask's copy shows the residual and the photo's own stage the result.
+  it("shows the residual inside a mask only, from view values in the mask's bag", () => {
+    const residual = CASES.find((c) => c.view === RESIDUAL)!;
+    const masked = render(SCENE, { identity: resetPatch(), masked: resetPatch() }, [waveletStage()], undefined, {
+      masked: [rightHalf(bagOf(residual))],
+    });
+    const { width: w, height: h } = masked;
+    const want = frames.data[residual.name];
+    const identity = frames.data.identity;
+    // Columns either side of the step, clear of its two-column coverage ramp.
+    let inside = 0;
+    let outside = 0;
+    let moved = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (Math.abs(x - w / 2) <= 2) continue;
+        for (let ch = 0; ch < 3; ch++) {
+          const k = 4 * (y * w + x) + ch;
+          const got = masked.data.masked[k];
+          if (x > w / 2) {
+            inside = Math.max(inside, Math.abs(got - want[k]));
+            moved = Math.max(moved, Math.abs(want[k] - identity[k]));
+          } else outside = Math.max(outside, Math.abs(got - identity[k]));
+        }
+      }
+    }
+    console.log("residual in a mask", JSON.stringify({ inside, outside, moved }));
+    expect(moved, "the residual differs from the photo").toBeGreaterThan(0.03);
+    expect(inside, "inside the mask: the residual").toBeLessThan(TOLERANCE.max);
+    expect(outside, "outside the mask: the photo as it was").toBeLessThan(TOLERANCE.max);
   });
 
   it("draws a 4096 px photo with all seven levels, every value finite", () => {

@@ -34,7 +34,9 @@ Retouchers use it for frequency separation:
   While every scale is at 100%, the stage is dormant and costs nothing.
 
 **In masks:** to work on part of the photo only, such as skin, add Wavelet
-Decompose to a mask from the Masking panel's Adjust tab.
+Decompose to a mask from the Masking panel's Adjust tab. Show works there too:
+it shows the scale or the residual inside the mask only, with the rest of the
+photo as it was.
 
 ## The math
 

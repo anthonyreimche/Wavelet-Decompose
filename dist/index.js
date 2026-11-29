@@ -189,18 +189,16 @@ var z = "Wavelet Decompose", B = "How many sizes of detail the photo splits into
 	label: j(e)
 });
 function K() {
-	let { Slider: r } = y.components, { Field: i, Select: a, Stack: s } = y.ui, l = y.develop.useParamScope(), d = p(l.getParams()), f = l.maskId !== null, [m, h] = v.useState(0), g = m > d.scales ? 0 : m;
+	let { Slider: r } = y.components, { Field: i, Select: a, Stack: s } = y.ui, l = y.develop.useParamScope(), d = p(l.getParams()), { maskId: f } = l, [m, h] = v.useState(0), g = m > d.scales ? 0 : m;
 	v.useEffect(() => {
 		m !== g && h(g);
 	}, [m, g]), v.useEffect(() => {
-		f || y.develop.setViewValues(_(d, g));
+		y.develop.setViewValues(_(d, g), { maskId: f });
 	}, [
 		f,
 		g,
 		d.scales
-	]), v.useEffect(() => {
-		if (!f) return () => y.develop.setViewValues(null);
-	}, [f]);
+	]), v.useEffect(() => () => y.develop.setViewValues(null, { maskId: f }), [f]);
 	let b = (e, t) => {
 		let r = p(l.getParams()), i = e === "scales" ? {
 			...r,
@@ -226,7 +224,7 @@ function K() {
 		defaultValue: e.scales,
 		onChange: (e) => b("scales", e),
 		onCommit: () => l.commit(`${z}: Scales`)
-	})), f ? null : /* @__PURE__ */ v.createElement(i, { label: "Show" }, /* @__PURE__ */ v.createElement(a, {
+	})), /* @__PURE__ */ v.createElement(i, { label: "Show" }, /* @__PURE__ */ v.createElement(a, {
 		ariaLabel: "Show",
 		title: H,
 		value: String(g),

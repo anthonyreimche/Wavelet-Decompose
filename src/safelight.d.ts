@@ -4,7 +4,7 @@
 //
 // Import its types with `import type`. It declares a few of the host's
 // functions for their types only; reach those through `api`.
-// Safelight 3.2.8. GPL-3.0-only.
+// Safelight 3.2.9. GPL-3.0-only.
 
 import type { ButtonHTMLAttributes, CSSProperties, ComponentType, DragEvent, InputHTMLAttributes, JSX, MemoExoticComponent, MouseEvent, ReactNode, TextareaHTMLAttributes } from "react";
 import type { StoreApi, UseBoundStore } from "zustand";
@@ -34,6 +34,10 @@ export interface CullingShortcutOptions {
      *  cell size. Surfaces whose cells are sized by their container (a filmstrip
      *  follows its rail) pass false and leave the keys alone. Default true. */
     sizeSteps?: boolean;
+    /** Handle ↑/↓, which step a grid row at the Library grid's column count.
+     *  A surface with no rows (Develop's canvas) passes false and leaves the keys
+     *  alone. Default true. Needs 3.2.8: older versions always step rows. */
+    rowSteps?: boolean;
 }
 
 /** One line of a preset's summary. */
@@ -449,8 +453,12 @@ export interface PanelContribution {
     /** Sort position (lower = higher up). Default 100. */
     order?: number;
     defaultDock?: PanelDockDefault;
-    /** The modules the panel may be docked in; omitted, every module (Safelight 3.2.8). */
-    modules?: readonly string[];
+    /** The modules this panel may be docked in, e.g. ["develop"] for a tool that
+     *  edits the open photo. The View menu offers it only while one of them is
+     *  showing, togglePanel opens it nowhere else, and a layout that names it in
+     *  another module leaves it out. Omit it to allow every module. Needs
+     *  Safelight 3.2.8; older builds ignore it. */
+    modules?: readonly ModuleId[];
     /** Old panel ids this panel takes the place of in saved layouts, e.g. a panel
      *  that moved here from another extension. Wherever a layout names one of
      *  them, and no registered panel uses that id any more, the dock shows this
@@ -458,8 +466,9 @@ export interface PanelContribution {
     replaces?: readonly string[];
     /** Stretch to the remaining rail height instead of rendering at natural
      *  height; the panel body must size to 100% and manage its own scrolling.
-     *  One fill panel per side rail stretches (the rail stops scrolling while it
-     *  is expanded); bottom-rail panels always fill. */
+     *  Every expanded fill panel in a side rail stretches, sharing the height
+     *  with the others (the rail stops scrolling while one is expanded);
+     *  bottom-rail panels always fill. */
     fill?: boolean;
     /** Opt in to bottom rails — the full-width horizontal strip under the main
      *  view. Panels are vertical columns unless they say otherwise, so the dock
@@ -544,11 +553,13 @@ export interface PanelPlacement {
 
 export interface ModuleLayoutDef {
     rails: LayoutRail[];
-    /** Panels that start as floating windows. */
+    /** Panels that start as floating windows. Without a `height` a window takes
+     *  its panel's natural height. */
     floating?: Record<string, {
         x: number;
         y: number;
         width: number;
+        height?: number;
     }>;
     /** Panels that start collapsed to their header. */
     collapsed?: string[];
@@ -720,10 +731,20 @@ export interface PipelineContribution {
  *  before the core shoulder's path to white on a transform that doesn't set
  *  `skipToneShoulder`. Their last draw's rgb reaches `glsl` and `helpers` as
  *  the global `vec3 slTransformPass`, sampled at the pixel pipelineToDisplay
- *  is drawing. While the passes don't run (dormantWhen holds) it holds no
- *  result: read it only under the params that make them run. A pass uniform binds the
+ *  is drawing. Read it only where the global `bool slTransformPassValid` is
+ *  true (since 3.2.8): on a frame where the passes drew their own result, or
+ *  kept it from an earlier frame of the same image, from the image as the
+ *  transform receives it, on float render targets. It's false while
+ *  dormantWhen holds, and wherever slTransformPass holds anything else:
+ *  without float render targets (the passes then run at 8 bits on the
+ *  unedited source), when the GPU refuses a target they draw into, when they
+ *  get no texture unit or result layer, and when a pass throws. Draw the
+ *  transform's own path from `lin` there. A pass uniform binds the
  *  bag's "{transformId}.{key}", so a pass declaring a param's key reads that
- *  param's value; derived uniforms don't reach the passes. A transform with a
+ *  param's value. A pass uniform whose key is a `derive.uniforms` key, of the
+ *  same type, binds the derived value instead (since 3.2.8); the passes draw
+ *  again when it changes. A key that is both a param and a derived uniform
+ *  can't be named by a pass uniform. A transform with a
  *  pre-pass must not declare a param or derived key named `stageResult` or
  *  `stageResultLayer`, which the result's sampler is named with. A pass that
  *  fails to build, or that the GPU crash guard blames for a driver reset,
@@ -734,8 +755,7 @@ export interface TransformPrepass {
     /** When the passes change nothing, as ProcessingStageContribution.dormantWhen:
      *  pass uniform key → value. While every listed uniform holds its value, no
      *  pass draws, and the live view leaves them out of a process version 2 or
-     *  later photo's program. Read slTransformPass only when the passes ran:
-     *  gate it on the same params. */
+     *  later photo's program. slTransformPassValid is false meanwhile. */
     dormantWhen?: Readonly<Record<string, UniformValue>>;
 }
 
@@ -1043,7 +1063,8 @@ export interface TextureRequirement {
     perPhoto?: boolean;
     width?: number;
     height?: number;
-    format?: "rgba8" | "rgba16f" | "r8";
+    /** "r16f" (one float per texel) needs Safelight 3.2.8. */
+    format?: "rgba8" | "rgba16f" | "r16f" | "r8";
 }
 
 /** Runtime pixel data for a processing stage's declared texture (e.g. a baked
@@ -1179,7 +1200,10 @@ export interface StagePass {
      *  a vertex program, so its helpers can't name gl_FragCoord or discard.
      *  Each texel outside keeps what that ping-pong target held two draws back,
      *  so a region must hold every texel this draw or the one before it changes;
-     *  the one before may be the previous pass's. The stage's first two draws
+     *  the one before may be the previous pass's. Data a draw writes into one
+     *  target that no later region of that target covers stays readable by
+     *  every later draw that reads that target, as long as the pass has no
+     *  `keep`. The stage's first two draws
      *  and its last are drawn whole whatever it returns. For a pass whose draws
      *  each change a small part of the frame, this saves reading the rest
      *  (since 3.2.2). */
@@ -1447,6 +1471,14 @@ export interface ProcessingStageContribution {
      *  so it is excluded from presets by default and only surfaced under the Save
      *  dialogue's "Show all". Omit for ordinary global adjustments. */
     presetScope?: "global" | "per-image";
+    /** Bag keys of this stage that aren't uniforms but belong to its edit (a
+     *  table the stage's variants are made from): relative to the stage, or
+     *  qualified `{stageId}.{key}` as a uniform's is. A preset carries them with
+     *  the stage's params, and the stage's row in Save Preset and the
+     *  extension-side Copy Settings lists counts one present in the bag as a
+     *  change. Paste and the whole-bag paths already keep unknown keys. Needs
+     *  Safelight 3.2.8. */
+    dataKeys?: string[];
     /** Opt into full-information values. Omitted, a stage before the display
      *  transform gets `lin` as linear Rec.709 (signed, unclamped; from the
      *  scene-linear phase on, the core shoulder has compressed its highlights
@@ -1627,8 +1659,14 @@ export interface GridMenuItemContribution {
  *  full-width bar directly below the Library toolbar (only rendered when an
  *  extension contributes to it). "develop-toolbar" sits in the Develop status
  *  bar (left of the zoom controls); "develop-canvas-overlay" is a click-through
- *  layer covering the Develop canvas, aligned via `api.develop`. */
-export type SlotName = "library-toolbar" | "library-subbar" | "develop-toolbar" | "develop-canvas-overlay" | "develop-detail";
+ *  layer covering the Develop canvas, aligned via `api.develop`.
+ *  "develop-canvas-beside" sits beside the Develop canvas while a photo is
+ *  open, such as a reference photo to edit against: the canvas shrinks to the
+ *  room the contribution leaves. They share a row, the contribution on the
+ *  left; a contribution whose root element has `data-canvas-beside="above"`
+ *  stacks them in a column instead, the contribution on top. Size the root
+ *  with a flex basis, such as `flex: "0 0 50%"`. Needs Safelight 3.2.8. */
+export type SlotName = "library-toolbar" | "library-subbar" | "develop-toolbar" | "develop-canvas-overlay" | "develop-canvas-beside" | "develop-detail" | "develop-photo-metadata";
 
 export interface SlotContribution {
     /** Globally unique, e.g. "my-ext.search-bar". */
@@ -1780,7 +1818,7 @@ export interface SafelightAPI {
      *  safelight.json is in, e.g. "dist/runtime.wasm"), cache-busted by your
      *  version: for a worker, a WebAssembly binary or a model your bundle loads.
      *  import.meta.url is undefined in an extension's module, and the same URL
-     *  serves a Developer Tools dev-folder copy. Needs Safelight 3.2.7. */
+     *  serves a Developer Tools dev-folder copy. Needs Safelight 3.2.8. */
     assetUrl(path: string): string;
     /** The app's React instance — plugins must use this, not their own copy. */
     react: typeof import("react");
@@ -1832,8 +1870,14 @@ export interface SafelightAPI {
      *  asked for again when needed. `signal` aborts once nothing needs the
      *  variant any more (one a drag passed by): skip work not started yet. Pass
      *  null to stop. Dropped with the
-     *  extension. Needs Safelight 3.2.4. */
-    setStageTextureProvider(stageId: string, key: string, provide: ((variant: string, signal: AbortSignal) => Promise<StageTextureData | null>) | null): void;
+     *  extension. Needs Safelight 3.2.4.
+     *
+     *  `bag` is the full param bag of the frame that first asked for the variant
+     *  (read-only), so a variant can be made from values that live in the bag. A
+     *  variant is still made once per name: name it by content when you read the
+     *  bag. A provider taking only (variant, signal) works as before. The bag
+     *  argument needs Safelight 3.2.8. */
+    setStageTextureProvider(stageId: string, key: string, provide: ((variant: string, signal: AbortSignal, bag: Readonly<Record<string, unknown>>) => Promise<StageTextureData | null>) | null): void;
     /** Let go of a variant made by setStageTextureProvider (every variant of the
      *  key when `variant` is left out), so it is asked for again when next
      *  needed: what it was made from changed or is gone. Needs Safelight 3.2.4. */
@@ -1983,6 +2027,10 @@ export interface SafelightAPI {
         SurroundControl: () => JSX.Element | null;
         /** The per-photo display transform (tone mapper) picker. */
         DisplayTransformControl: () => JSX.Element | null;
+        /** The open photo's flag, rating, colour label and keyword count, each set
+         *  with a click, then the "develop-photo-metadata" slot; nothing with no
+         *  photo open. Sized for the Develop status bar. Needs Safelight 3.2.8. */
+        PhotoMetadataControl: () => JSX.Element | null;
         /** "Update processing" for a photo stored with an older process version;
          *  nothing otherwise. */
         ProcessingUpdateControl: () => JSX.Element | null;
@@ -2035,7 +2083,7 @@ export interface SafelightAPI {
          *  `info` and `success` go by themselves after a few seconds; `warning`
          *  and `error` stay; a notice with `progress` (0..1) stays while the run
          *  is under way. `update` changes it in place, `close` takes it down, and
-         *  core takes it down when your extension stops. Needs Safelight 3.2.7. */
+         *  core takes it down when your extension stops. Needs Safelight 3.2.8. */
         notify(notice: string | NoticeOptions): NoticeHandle;
         /** A colour control: a swatch as wide as the row that opens a picker under
          *  it (a hue-by-saturation area, or a hue bar for a field without
@@ -2184,12 +2232,12 @@ export interface SafelightAPI {
         /** The module this window shows: a popped-out window's own module, else
          *  the main window's tab. Ask it before acting on a Develop shortcut,
          *  `current() === "develop"`, rather than reading the URL. Needs
-         *  Safelight 3.2.7. */
+         *  Safelight 3.2.8. */
         current(): ModuleId;
-        /** `current` as a React hook. Needs Safelight 3.2.7. */
+        /** `current` as a React hook. Needs Safelight 3.2.8. */
         useCurrent(): ModuleId;
         /** The module this window was popped out for, or null in the main
-         *  window. Needs Safelight 3.2.7. */
+         *  window. Needs Safelight 3.2.8. */
         ownModule(): ModuleId | null;
     };
     /** Read the current binding for any action id (built-in or extension), or
@@ -2312,8 +2360,28 @@ export interface SafelightAPI {
          *  frame holds.
          *  While Develop still shows the camera preview, before the RAW decodes,
          *  the frame is drawn from that preview, as captureFrame's is. Needs
-         *  Safelight 3.1.0; on older builds it is undefined. */
+         *  Safelight 3.1.0; on older builds it is undefined.
+         *  `point: "mask"` reads the colour the mask components compare over the
+         *  whole uncropped source, in source UV (row 0 at source v 0, as a brush
+         *  dab's y), without the crop or geometry, at most 2048 px on its long
+         *  edge; the frame carries `inputKey` (maskInputKey) and `finalSource`,
+         *  false while it was drawn from the camera preview. Needs Safelight
+         *  3.2.8.
+         *  `point: "stage-input"` with `stage` set to a stage's id reads the colour
+         *  that stage receives, right ahead of its own block and its mask copies,
+         *  in the view's frame as `"scene"` is: what a scene-linear stage sees of a
+         *  colour chart, say. It is taken where the stage runs even while the
+         *  stage is dormant, and the frame carries `stage`. Null for an id that
+         *  isn't registered, a geometry or view-only stage, a stage of another
+         *  display transform and a stage the GPU refused. Needs Safelight 3.2.9:
+         *  check `capturePoints` first, since 3.2.8 reads a point it doesn't know
+         *  as "pre-output". */
         captureFloatFrame(params: DevelopParams, options?: LiveFloatCaptureOptions): Promise<FloatFrame | null>;
+        /** The capture points this build's captureFloatFrame and
+         *  renderPhotoFloatFrame take, for feature detection:
+         *  `api.develop.capturePoints?.includes("stage-input")`. Needs Safelight
+         *  3.2.9; on older builds it is undefined. */
+        readonly capturePoints: readonly CapturePoint[];
         /** A patch of the live frame at the frame's own pixels: the view's whole
          *  frame at fit (at most the Develop render resolution, the pixels Develop's
          *  zoom counts), over the region the view shows, whatever the view is zoomed
@@ -2367,7 +2435,12 @@ export interface SafelightAPI {
          *  values stay within [0, 1]. Null if the photo can't render from a source
          *  of its own: the grid's camera preview never stands in, as for a lossless
          *  frame, since that is another source. Null without float render targets
-         *  too. Needs Safelight 3.1.0; on older builds it is undefined. */
+         *  too. Needs Safelight 3.1.0; on older builds it is undefined.
+         *  At `point: "mask"` it is captureFloatFrame's mask frame for the photo,
+         *  read at `options.maxEdge` up to 2048 px (default 640), with `inputKey`
+         *  and `finalSource`. Needs Safelight 3.2.8. At `point: "stage-input"` it
+         *  is the input of the stage `options.stage` names, as captureFloatFrame
+         *  reads it. Needs Safelight 3.2.9. */
         renderPhotoFloatFrame(photoId: string, params: DevelopParams, options?: FloatCaptureOptions): Promise<FloatFrame | null>;
         /** The centre of the open photo's decoded source at native resolution.
          *  Safelight keeps it from the live RAW decode before capping the GPU
@@ -2400,8 +2473,11 @@ export interface SafelightAPI {
          *  loaded Develop photo. The key is namespaced per extension. Stored as a
          *  sidecar outside catalog.json so large payloads (e.g. a warp displacement
          *  field) don't bloat the whole-file JSON rewrite. Core treats the bytes as
-         *  opaque — the extension owns the format and load/save timing. */
-        putPhotoData(key: string, data: Uint8Array | null): void;
+         *  opaque — the extension owns the format and load/save timing. With
+         *  `photoId` (a photo the catalogue holds), it writes that photo's blob
+         *  instead, and a getPhotoData of it sees the new data at once, before the
+         *  write lands. Naming a photo needs Safelight 3.2.8. */
+        putPhotoData(key: string, data: Uint8Array | null, photoId?: string): void;
         /** Hold the canvas's pick-drag tool (an eyedropper or on-image target
          *  tool), or with null let go of it. While it's held, a press on the image
          *  calls `tool.onPress` with the point in the canvas's pixels at once;
@@ -2409,7 +2485,7 @@ export interface SafelightAPI {
          *  0-1) once the probe answers, then the drag to `onMove` and its end to
          *  `onUp`. A held Ctrl, Cmd or Space pans instead, and Escape lets go.
          *  One extension holds it at a time: the last to set it. Setting it lets
-         *  a held canvas tool go (from Safelight 3.2.7). It is let go when the
+         *  a held canvas tool go (from Safelight 3.2.8). It is let go when the
          *  extension stops. */
         setPickDrag(tool: PickDragTool | null): void;
         /** React hook: whether this extension holds the pick-drag tool. */
@@ -2420,7 +2496,7 @@ export interface SafelightAPI {
          *  too, unless `zoomable`), and the live view draws `viewParams` of the
          *  edit if given. Escape calls `onEscape` and lets it go. One extension
          *  holds it at a time: the last to set it. Setting it lets an armed
-         *  pick-drag tool go (from Safelight 3.2.7). It is let go when the
+         *  pick-drag tool go (from Safelight 3.2.8). It is let go when the
          *  extension stops. Needs Safelight 3.2.0. */
         setCanvasTool(tool: CanvasTool | null): void;
         /** React hook: whether this extension holds the canvas tool. */
@@ -2463,8 +2539,17 @@ export interface SafelightAPI {
          *  highlight: never saved, undone or exported, and not in thumbnails.
          *  Keys of other extensions' stages are ignored, and holding the panel's
          *  preview off drops them with its stages' values. Cleared when the
-         *  extension stops. Needs Safelight 3.2.1. */
-        setViewValues(values: Record<string, unknown> | null): void;
+         *  extension stops. Needs Safelight 3.2.1.
+         *
+         *  With `maskId` (a mask panel's useParamScope().maskId), they are drawn
+         *  over that mask's values instead, so they reach only the mask's copy of
+         *  a maskable stage. Each call replaces your last set for that mask
+         *  only, and null clears only that mask's. Older builds ignore `maskId`
+         *  and draw them over the photo's, so check the version first. Needs
+         *  Safelight 3.2.9. */
+        setViewValues(values: Record<string, unknown> | null, options?: {
+            maskId?: string | null;
+        }): void;
         /** A hint that this extension's stages are about to be needed (a view aid
          *  the user may turn on at any moment): the live view starts building, in
          *  the background, the programs their first frame would build (their
@@ -2493,6 +2578,48 @@ export interface SafelightAPI {
         /** React hook: brushTips(), re-rendering as tips come and go. Needs
          *  Safelight 3.2.5. */
         useBrushTips(): readonly BrushTipContribution[];
+        /** Offer a kind of mask component: a coverage raster your extension
+         *  computes over the whole photo (a fuzzy select, say), which Masking lists
+         *  beside its own kinds and combines like any other component. The kind is
+         *  held as `{your id}.{name}` (`name`: lower-case letters, digits and
+         *  dashes); `create` makes a new component's values (plain JSON, under
+         *  16 KB), `onPoint` turns a click on the photo into new values, `markers`
+         *  draws where those clicks were, `Controls` is its panel, and
+         *  `coverage` resolves a one-byte-per-pixel bitmap of the whole uncropped
+         *  source (or null for none yet). At most 4 such components in a photo
+         *  render; see maskRasterChannels. Registering a name you hold replaces it.
+         *  A callback that throws answers a safe value and is logged. Dropped when
+         *  the extension stops. Needs Safelight 3.2.8. */
+        registerMaskComponentKind(kind: MaskComponentKindContribution): void;
+        /** Take back a kind you registered, by its `name`. Components that use it
+         *  stay in their masks, covering nothing, until it is back. Needs
+         *  Safelight 3.2.8. */
+        unregisterMaskComponentKind(name: string): void;
+        /** Every registered mask component kind, whichever extension registered
+         *  it, in the order they came. The same array until the set changes. Needs
+         *  Safelight 3.2.8. */
+        maskComponentKinds(): readonly RegisteredMaskComponentKind[];
+        /** React hook: maskComponentKinds(), re-rendering as kinds come and go.
+         *  Needs Safelight 3.2.8. */
+        useMaskComponentKinds(): readonly RegisteredMaskComponentKind[];
+        /** Say the coverage of your kind `name` has changed for the values its
+         *  components already hold (a model finished loading, say): coverage is
+         *  asked for again. Only your own kinds. Needs Safelight 3.2.8. */
+        refreshMaskCoverage(name: string): void;
+        /** The raster channel (0 to 3) each extension component of `masks` is
+         *  packed into, by component id: its place among extension components
+         *  across the masks in order. The fifth and later get -1 and cover
+         *  nothing. Needs Safelight 3.2.8. */
+        maskRasterChannels(masks: readonly Mask[]): Record<string, number>;
+        /** The key of the colour the open photo's mask components compare: what a
+         *  "mask" float frame (captureFloatFrame or renderPhotoFloatFrame) carries
+         *  as its `inputKey`. It changes when an edit, a stage ahead of the masks
+         *  or the source changes that colour (exposure, white balance, a denoiser),
+         *  and holds through masks, the crop, geometry and every tool after the
+         *  masks, so a region filled from such a frame needs filling again only
+         *  when it changes. The same edit gives the same key in every session.
+         *  Null with no photo open. Needs Safelight 3.2.8. */
+        maskInputKey(): Promise<string | null>;
         /** The official brush every painting tool shares: Masking's. A tool holds
          *  its own settings and starts them from `defaults` (size is a radius as a
          *  share of the photo's height, as a BrushDab's; feather, opacity and flow
@@ -2504,7 +2631,7 @@ export interface SafelightAPI {
          *  changes and its new value, held to its range, or null for one the tool
          *  doesn't have, which core then leaves alone. Pass `range` for limits of
          *  the tool's own (`{ size: { min: 0.002, max: 0.1 } }`); a step never
-         *  moves a setting the wrong way. Needs Safelight 3.2.7. */
+         *  moves a setting the wrong way. Needs Safelight 3.2.8. */
         brush: {
             defaults: Readonly<BrushSettings>;
             actions: readonly string[];
@@ -2515,12 +2642,12 @@ export interface SafelightAPI {
          *  "centre", the reference a size slider shows while dragged), sized as a
          *  dab paints in the photo through any crop, zoom or Perspective; red and
          *  dashed for an erasing brush. It draws around the crosshair cursor, as
-         *  Masking's brush does. Needs Safelight 3.2.7. */
+         *  Masking's brush does. Needs Safelight 3.2.8. */
         BrushCursor: typeof BrushCursor;
         /** The pointer in `el`'s layout px: the space an overlay's `rect`, the
          *  mapping helpers and CSS left/top use. Interface scale zooms the page,
          *  so clientX minus the element's left is off by the zoom. Needs Safelight
-         *  3.2.7. */
+         *  3.2.8. */
         framePoint(el: Element, clientX: number, clientY: number): {
             x: number;
             y: number;
@@ -2629,7 +2756,7 @@ export interface SafelightAPI {
         /** The Export panel's line on a finished run: how many photos it exported
          *  and any that fell short of what was asked (8-bit, reduced precision,
          *  without an extension's effect, a ZIP delivered as files). Needs
-         *  Safelight 3.2.7. */
+         *  Safelight 3.2.8. */
         describeResult(result: ExportResult): string;
     };
     /** Lower-level catalogue persistence, for extensions that add records the core
@@ -2639,13 +2766,48 @@ export interface SafelightAPI {
      *  develop recipe (the undo stack) by id — so an extension can, for instance,
      *  clone one photo's edits onto another. Writing the photo open in Develop
      *  reloads it there from the catalogue, which also clears the active tool and the
-     *  mask and spot selection. */
+     *  mask and spot selection. After `putEditState` the photo's grid preview is drawn
+     *  again from the stored edit in the background (from Safelight 3.2.8). */
     catalog: {
         addPhotos(photos: CatalogPhoto[], opts?: {
             afterId?: string;
         }): Promise<void>;
         getEditState(photoId: string): Promise<EditState | null>;
         putEditState(editState: EditState): Promise<void>;
+        /** Commit `patch`, bag keys by qualified key ("{stageId}.{key}"), over a
+         *  photo's param bag as one history step labelled `label`, for a photo that
+         *  needn't be open (a Library batch). Computed values in the patch are
+         *  kept. The step is stamped as made by your extension (its local history),
+         *  stored with every extension's onEditCommit hook run, and the photo's grid
+         *  preview drawn from the new look; the photo open in Develop reloads
+         *  from it. Resolves true when it changed the photo, false (writing nothing)
+         *  when the photo already held every value; rejects for a photo the
+         *  catalogue doesn't hold or a patch that isn't an object. Needs
+         *  Safelight 3.2.8. */
+        applyBagPatch(photoId: string, patch: Record<string, unknown>, label: string): Promise<boolean>;
+        /** A catalogue photo's look under its stored cursor, `{ params, paramBag }`,
+         *  for a photo that needn't be open: the as-shot defaults for one never
+         *  edited. Changes the open photo hasn't committed yet aren't in it. Rejects
+         *  for a photo the catalogue doesn't hold. Needs Safelight 3.2.8. */
+        getLook(photoId: string): Promise<{
+            params: DevelopParams;
+            paramBag: Record<string, unknown>;
+        }>;
+        /** Commit each `{ photoId, params }` patch over that photo's stored settings
+         *  (top-level DevelopParams keys, such as exposure, temperature and tint) as
+         *  one history step labelled `label`, every photo in one catalogue write: a
+         *  Library batch that gives each photo its own values. Steps are stamped as
+         *  made by your extension, every onEditCommit hook runs, grid previews are
+         *  drawn from the new looks and the photo open in Develop reloads. Two
+         *  patches for one photo merge in order; a photo already holding every
+         *  value is left out. Every patch is checked first: an unknown setting,
+         *  `processVersion`, a value of the wrong kind or a photo the catalogue
+         *  doesn't hold rejects the call with nothing written. Resolves to how many
+         *  photos changed. Needs Safelight 3.2.8. */
+        applyParamPatches(patches: {
+            photoId: string;
+            params: Partial<DevelopParams>;
+        }[], label: string): Promise<number>;
         /** Rename one photo's file on disk, in place (same folder), preserving its
          *  extension. This is core's own rename path: an atomic native rename (no
          *  full-file copy), carrying the `<file>.safelight.json` sidecar and any
@@ -2679,6 +2841,17 @@ export interface SafelightAPI {
          *  `thumbnailBlob` / `thumbnailUrl` of photos far from view once many previews
          *  are loaded, so read them with this rather than from the record. */
         readPreview(photoId: string): Promise<Blob | null>;
+        /** The camera's own JPEG inside a RAW photo: the largest embedded one that
+         *  decodes, with its Exif stripped (the rendering the camera made, not
+         *  Safelight's). It is read from the original on each call, so it costs a
+         *  read of the file, and the caller owns the blob. Resolves to null for a
+         *  file that isn't RAW, for a format whose embedded preview can't be
+         *  trusted, for a photo or file handle that is missing, when access to the
+         *  original isn't already granted (it never asks), and when nothing in the
+         *  file decodes. Decode it with `createImageBitmap(blob, {
+         *  colorSpaceConversion: "none", imageOrientation: "none" })` to read it as
+         *  the camera wrote it (since 3.2.8). */
+        embeddedPreview(photoId: string): Promise<Blob | null>;
         /** The Library's photo right-click menu, for a surface that lists photos.
          *  Wire `onContextMenu` to each cell and render `overlays` inside the
          *  surface; the menu carries the built-in actions (open, rename, copy/paste
@@ -2707,10 +2880,10 @@ export interface SafelightAPI {
         useActivePhoto(): CatalogPhoto | undefined;
         /** The ids a command on "these photos" acts on: the selection, else the
          *  active photo, else none. Core's rating, rotate and delete shortcuts use
-         *  the same rule. Needs Safelight 3.2.7. */
+         *  the same rule. Needs Safelight 3.2.8. */
         targetIds(): string[];
         /** The target photos (as targetIds) in the catalogue's order. React hook.
-         *  Needs Safelight 3.2.7. */
+         *  Needs Safelight 3.2.8. */
         useTargetPhotos(): CatalogPhoto[];
         /** Put the photos in one new stack (a burst, a bracket), `opts.cover` (one
          *  of them) as its cover; a photo in another stack leaves it. The grid shows
@@ -2823,7 +2996,10 @@ export interface SafelightAPI {
          *  entry name (separators, `..`, a drive letter), a folder that leaves the
          *  project, a name already in use, an unsupported type, a file over 512 MiB
          *  and a read-only folder are all refused with a message; nothing is
-         *  overwritten. Calls run one at a time. */
+         *  overwritten. With `unique`, a name in use is numbered instead
+         *  ("a-2.jpg"), the files of the call that share a base name with one
+         *  number, and each file taken says the name written as `savedAs` (3.2.8).
+         *  Calls run one at a time. */
         importFiles: typeof importFiles;
         /** Offer photos kept somewhere other than a folder on disk (a photo server)
          *  as a project the person opens like a folder: the source's folders are
@@ -2884,6 +3060,52 @@ export interface SafelightAPI {
         /** React hook: every decoder, Safelight's then extensions', with the
          *  formats each reads. Needs Safelight 3.2.6. */
         useDecoders(): readonly ImageDecoderInfo[];
+        /** The EXIF and XMP Safelight reads when it imports a file, read before it
+         *  is imported (to name it, sort it or file it by date): `exif`, the
+         *  capture time as `dateCreated` (else the file's modification time), the
+         *  XMP `rating` and `keywords`, and the file's `size`. A desktop file handle reads only the file's
+         *  first MiB; a HEIF file is read whole. Null for a type Safelight doesn't
+         *  import, or a file that can't be read. Needs Safelight 3.2.8. */
+        readMetadata: typeof readMetadata;
+        /** Whether Safelight imports a file of this name (the project scan's
+         *  rule). Needs Safelight 3.2.8. */
+        isSupportedName(name: string): boolean;
+        /** React hook: the memory cards in the computer now, each a mounted volume
+         *  holding a DCIM folder: `{ id, name, path, folder }`. `id` is new for
+         *  each card put in, even in the same slot; `folder` is the card's root,
+         *  read-only (it lists and reads, and can't write, make or remove
+         *  anything). Checked every few seconds and when the window comes to the
+         *  front, while a component uses the hook; the list keeps its identity
+         *  while nothing changes. Empty in the browser build. Needs Safelight
+         *  3.2.8. */
+        useMemoryCards(): MemoryCard[];
+        /** `useMemoryCards` outside React: calls `listener` with the cards once
+         *  the first check answers (those already in, maybe none), then each time
+         *  they change (one put in or taken out), checking while subscribed.
+         *  Returns the unsubscribe; core drops it when your extension stops.
+         *  Needs Safelight 3.2.8. */
+        onMemoryCards: typeof onMemoryCards;
+    };
+    /** File names from metadata: a template of {tokens} and text, filled from a
+     *  file's name and EXIF, as Advanced EXIF Tools renames and Card Ingest
+     *  names. A subject is `{ filename, exif, dateCreated?, folderName? }`, so a
+     *  file not yet imported can be named (`api.library.readMetadata`), and a
+     *  catalogued photo is one given its folder's name. Options: `index` (the
+     *  subject's place in its batch: {seq}, {letter}), `seqStart`, `seqStep`,
+     *  `seqPad` (1, 1, 3) and `caseMode`. Needs Safelight 3.2.8. */
+    naming: {
+        /** Every token, grouped, with a label and a sample, for a palette. */
+        tokens: typeof NAME_TOKENS;
+        /** A filename-safe base name (no extension); unknown tokens drop out. */
+        render: typeof renderName;
+        /** A folder path, "/" between folders, each rendered as `render` does and
+         *  the empty ones left out. */
+        renderFolder: typeof renderFolder;
+        /** Free text (a caption) with its tokens filled: values as they are, and a
+         *  {word} that is no token kept. */
+        expand: typeof expandName;
+        /** The {tokens} of a template that aren't tokens, as written. */
+        unknownTokens: typeof unknownTokens;
     };
     /** Reach a server whose address the person typed in (the manifest declares
      *  `permissions.userOrigins`; Safelight 3.2.4), reach the origins the
@@ -2927,6 +3149,10 @@ export interface SafelightAPI {
      *  when given one (a category key such as "preset"). */
     extensions: {
         openStore(category?: string): void;
+        /** React hook: whether the installed extensions have finished starting at
+         *  launch. Until then, data another extension owns may still be waiting
+         *  for it, so hold back on calling it missing. Needs Safelight 3.2.8. */
+        useSettled(): boolean;
     };
     /** Accessibility overlays (high contrast, colour-vision filters, larger text
      *  and controls, reduced motion and transparency, OS sync, keyboard canvas
@@ -3235,6 +3461,9 @@ export interface ManifestCommand {
 export interface RemoteManifest {
     version: string;
     minAppVersion?: string;
+    /** Present when `version` needs a newer Safelight than the one asking: the
+     *  newest version that runs on it, or null when none does. */
+    compatible?: string | null;
 }
 
 /** One GitHub release of an extension. Lists are newest version first. */
@@ -3575,6 +3804,12 @@ export type PreviewSource = "auto" | "embedded" | "rendered";
 /** Per-theme custom UI colour overrides: theme id → (CSS custom property → hex). */
 export type ColorOverrides = Record<string, Record<string, string>>;
 
+/** A pop-up window's size in layout px; a side never resized is absent. */
+export interface WindowSize {
+    width?: number;
+    height?: number;
+}
+
 /** Colour-vision simulation over the whole window. "none" = off. */
 export type ColorVisionFilter = "none" | "protanopia" | "deuteranopia" | "tritanopia";
 
@@ -3622,6 +3857,12 @@ export interface AppSettings {
     autoSaveCollapsedPanels: boolean;
     /** Expanding a dock panel collapses the others in its column. */
     soloPanels: boolean;
+    /** Ids of the dock panels pinned to the top of their side column as it
+     *  scrolls. Needs Safelight 3.2.8. */
+    pinnedPanels: string[];
+    /** Floating dock panels can be given a height by their bottom edge and
+     *  corner. Needs Safelight 3.2.8. */
+    floatPanelHeight: boolean;
     highContrast: boolean;
     strongFocus: boolean;
     colorVisionFilter: ColorVisionFilter;
@@ -3647,6 +3888,9 @@ export interface AppSettings {
     thumbnailFileType: boolean;
     /** Mark the grid and Filmstrip thumbnails of photos with an edit. */
     thumbnailEdited: boolean;
+    /** How a cropped photo's thumbnail reads: "result", the crop alone, or
+     *  "frame", the whole frame with the crop marked. Needs Safelight 3.2.8. */
+    thumbnailCrop: "result" | "frame";
     previewSource: PreviewSource;
     thumbMaxEdge: 320 | 640 | 960;
     persistPreviews: boolean;
@@ -3672,6 +3916,11 @@ export interface AppSettings {
     highBitDepth: boolean;
     liveHistogram: boolean;
     developOpenZoom: "fit" | "100";
+    /** How far in Develop's view zooms, as a scale (8 = 800%). Since 3.2.8. */
+    developMaxZoom: 2 | 4 | 8 | 16;
+    /** The zoom buttons Develop's status bar shows after Fit, as scales, in
+     *  order; ones past developMaxZoom are hidden. Since 3.2.8. */
+    developZoomStops: number[];
     /** The monitor's ICC profile the Develop view converts to (Linux); "" = none. */
     displayProfilePath: string;
     exportFormat: ExportFormatPref;
@@ -3694,6 +3943,8 @@ export interface AppSettings {
     onlyVerifiedExtensions: boolean;
     extensionsMaximized: boolean;
     preferencesMaximized: boolean;
+    /** The size each pop-up window was last resized to, by window. */
+    windowSizes: Record<string, WindowSize>;
     checkForUpdates: boolean;
     updateChannel: UpdateChannel;
 }
@@ -3889,6 +4140,14 @@ export interface NativeFsBridge {
     /** Reveal a path in the OS file manager — open a directory, or select a file
      *  inside its parent folder. Resolves true on success. */
     reveal(path: string): Promise<boolean>;
+    /** The mounted volumes holding a DCIM folder (electron/memory-cards.cjs):
+     *  `id` is new for each card put in, `path` the volume's root. Absent on older
+     *  Electron builds — feature-detect. */
+    listCards?(): Promise<{
+        id: string;
+        name: string;
+        path: string;
+    }[]>;
     /** Take the writer lock on a project's working directory, so the app and `slu`
      *  never write one catalogue at once. Resolves with a token, or with who holds
      *  it. A lock whose holder stopped refreshing it is taken over. Absent on older
@@ -3914,16 +4173,18 @@ export type ProjectLockResult = {
  *  (arbitrary code execution), so it's claimed at boot rather than exposed. */
 export interface NativeUpdatesBridge {
     /** Download and install the asset for `tag` from Safelight's own repo (any
-     *  other `repo` is refused), quitting once an installer has started. */
+     *  other `repo` is refused), quitting once an installer or disk image has
+     *  opened, or restarting once an AppImage has been replaced. */
     install(repo: string, tag: string): Promise<void>;
     /** What this copy can offer for a release with these asset names: install
-     *  it, or its release page (no asset for this platform, or a copy that
-     *  can't install itself: macOS, AppImage, Flatpak, Nix, Arch, a non-package
-     *  Linux install). Optional: absent in older Electron builds. */
+     *  it, replace itself and restart (an AppImage), or its release page (no
+     *  asset for this platform and processor, or a copy that can't install
+     *  itself: Flatpak, Nix, Arch, an AppImage in a folder it can't write, a
+     *  non-package Linux install). Optional: absent in older Electron builds. */
     support?(assetNames: string[]): Promise<UpdateSupport>;
 }
 
-export type UpdateSupport = "install" | "release-page";
+export type UpdateSupport = "install" | "restart" | "release-page";
 
 /** Window capture for the Report an issue dialogue. Privileged so extensions
  *  can't take silent captures of the whole window. */
@@ -4992,9 +5253,16 @@ export interface ColorRangeGeo {
     smoothness: number;
 }
 
-export type MaskComponentKind = MaskType | "lumRange" | "colorRange";
+export type MaskComponentKind = MaskType | "lumRange" | "colorRange" | "extension";
 
 export type MaskComponentMode = "add" | "subtract" | "intersect";
+
+/** What an extension's own component kind keeps: its qualified type
+ *  ("{extensionId}.{name}") and the plain-JSON values it chose. */
+export interface MaskComponentExtension {
+    type: string;
+    values: Record<string, unknown>;
+}
 
 export interface MaskComponent {
     id: string;
@@ -5006,6 +5274,7 @@ export interface MaskComponent {
     brush?: BrushMaskGeo;
     lumRange?: LumRangeGeo;
     colorRange?: ColorRangeGeo;
+    extension?: MaskComponentExtension;
 }
 
 export interface Mask {
@@ -5201,10 +5470,12 @@ export interface ExportResult {
      *  too (a full disk, a read-only folder, a graphics driver that stopped),
      *  worded for the user. */
     stopped?: string;
-    /** Count of the exported photos drawn without an extension's effect because
-     *  it couldn't run on this graphics card: its shader failed to build during
-     *  the batch, or it got no texture unit or layer. */
+    /** Count of the exported photos drawn without an extension's effect their
+     *  edit calls for, because it couldn't run on this graphics card: its shader
+     *  failed to build during the batch, or it got no texture unit or layer. */
     withoutStages?: number;
+    /** The names of the extensions whose effect those photos are missing. */
+    withoutEffects?: string[];
 }
 
 /** What a headless render (api.export.renderPhotos) takes beyond the export
@@ -6116,16 +6387,35 @@ export interface CanvasTool {
  *  sRGB, in [0, 1]. "scene": the scene-linear colour the display transform
  *  receives, signed, before any display tool. "decode": the linear colour
  *  the decode and noise-reduction stages leave, ahead of the built-in noise
- *  reduction, white balance and every later tool (Safelight 3.2.6). */
-export type CapturePoint = "pre-output" | "output" | "scene" | "decode";
+ *  reduction, white balance and every later tool (Safelight 3.2.6). "mask":
+ *  the scene-linear colour the mask components compare (after white balance
+ *  and the tone tools, before any mask applies), over the whole uncropped
+ *  source in source UV, without the crop or the geometry stages: row 0 is
+ *  source v 0, the orientation of a brush dab's y. Needs Safelight 3.2.8.
+ *  "stage-input": the colour the stage `stage` names receives, right ahead of
+ *  its own block and its mask copies, in the view's frame as at "scene":
+ *  `lin` for a stage from decode through tone-map, `c` for a display stage.
+ *  A dormant stage's input is taken where it would run. Needs Safelight
+ *  3.2.9; check api.develop.capturePoints, since 3.2.8 reads a point it
+ *  doesn't know as "pre-output". */
+export type CapturePoint = "pre-output" | "output" | "scene" | "decode" | "mask" | "stage-input";
 
 export interface FloatCaptureOptions {
     /** Default linear Rec.709. */
     space?: StageSpace;
     /** Default "pre-output". */
     point?: CapturePoint;
+    /** For "stage-input": the id of the stage whose input is read, as it was
+     *  registered. The frame is null for an id that isn't registered, a
+     *  geometry stage, a view-only stage, a stage of another display transform
+     *  and a stage the GPU refused. Needs Safelight 3.2.9. */
+    stage?: string;
     /** Merged over the photo's extension-stage params for this capture only. */
     paramBag?: Record<string, unknown>;
+    /** For renderPhotoFloatFrame at "mask": the frame's long edge in pixels, up
+     *  to 2048 (default 640). Other photo frames are read small and ignore it.
+     *  Needs Safelight 3.2.8. */
+    maxEdge?: number;
 }
 
 /** What a live capture (captureFloatFrame) takes: the options of any float
@@ -6142,6 +6432,17 @@ export interface FloatFrame {
     height: number;
     space: StageSpace;
     point: CapturePoint;
+    /** For a "stage-input" frame: the stage whose input it is. Needs Safelight
+     *  3.2.9. */
+    stage?: string;
+    /** For a "mask" frame: what the colour the mask components compare is made
+     *  from, as api.develop.maskInputKey keys it: compare it with the key a
+     *  saved result was made from. Needs Safelight 3.2.8. */
+    inputKey?: string;
+    /** For a "mask" frame: false while it was drawn from a stand-in for the
+     *  photo (the camera preview before a RAW decodes), true from the photo's
+     *  own decode. Needs Safelight 3.2.8. */
+    finalSource?: boolean;
 }
 
 /** The developed frame of the whole image, untransformed and uncropped, as
@@ -6306,6 +6607,59 @@ export interface SourcePixels {
     data: Uint8ClampedArray;
     width: number;
     height: number;
+}
+
+// src/rendering/mask-component-kinds.ts
+
+/** Coverage over the whole uncropped source: one byte per pixel, row 0 at
+ *  source v 0 (the orientation of a brush dab's y). */
+export interface MaskCoverageBitmap {
+    width: number;
+    height: number;
+    data: Uint8Array;
+}
+
+/** A click or drag point on the photo, in source UV, with the modifiers held. */
+export interface MaskComponentPoint {
+    u: number;
+    v: number;
+    alt: boolean;
+    shift: boolean;
+}
+
+export interface MaskComponentControlsProps {
+    values: Record<string, unknown>;
+    setValues(patch: Record<string, unknown>): void;
+    commit(label: string): void;
+}
+
+export interface MaskCoverageRequest {
+    photoId: string;
+    componentId: string;
+    values: Record<string, unknown>;
+    signal: AbortSignal;
+}
+
+export interface MaskComponentKindContribution {
+    name: string;
+    label: string;
+    icon?: string;
+    commitLabel?: string;
+    create(): Record<string, unknown>;
+    onPoint?(values: Record<string, unknown>, p: MaskComponentPoint): Record<string, unknown> | null;
+    markers?(values: Record<string, unknown>): {
+        u: number;
+        v: number;
+        subtract?: boolean;
+    }[];
+    Controls?: ComponentType<MaskComponentControlsProps>;
+    coverage(req: MaskCoverageRequest): Promise<MaskCoverageBitmap | null>;
+}
+
+export interface RegisteredMaskComponentKind extends MaskComponentKindContribution {
+    type: string;
+    owner: string;
+    generation: number;
 }
 
 // src/modules/develop/brush.ts
@@ -6483,11 +6837,20 @@ export interface IngestOptions {
     folder?: string;
     /** Added to the keywords the file itself carries. */
     keywords?: string[];
+    /** Number a name already in use instead of refusing it: "a.jpg" becomes
+     *  "a-2.jpg", then "a-3.jpg". Files of one call that share a base name (a RAW
+     *  and its JPEG) get the same number, and a sidecar such as "a-2.xmp" left in
+     *  the folder holds its number too. Each result taken gives the name written
+     *  as `savedAs`. */
+    unique?: boolean;
 }
 
+/** `name` is always the name the file was handed over with. With `unique`, a
+ *  file taken also says the name it was written as in `savedAs`. */
 export type IngestResult = {
     name: string;
     id: string;
+    savedAs?: string;
 } | {
     name: string;
     error: string;
@@ -6499,6 +6862,105 @@ export type IngestResult = {
  *  lands outside the project folder. Calls run one after another, since imports
  *  share the decode pool. */
 declare function importFiles(files: readonly IngestFile[], options?: IngestOptions): Promise<IngestResult[]>;
+
+// src/modules/library/read-metadata.ts
+
+export interface FileMetadata {
+    exif: ExifData;
+    /** The capture time in ms, else the file's modification time. */
+    dateCreated: number | undefined;
+    /** The XMP star rating the camera wrote, if any. */
+    rating?: number;
+    keywords: string[];
+    /** The whole file's size in bytes. */
+    size: number;
+}
+
+/** The EXIF and XMP Safelight reads when it imports `file`, read now, before
+ *  it is imported: a desktop file handle reads only as much of the file's first
+ *  MiB as its capture time needs (a HEIF file is read whole). Null for a file of a type Safelight doesn't import
+ *  (by its name; a Blob without one is read), or one that can't be read. */
+declare function readMetadata(file: FileSystemFileHandle | Blob): Promise<FileMetadata | null>;
+
+// src/project/memory-cards.ts
+
+export interface MemoryCard {
+    /** New for each card put in, even in the same slot. */
+    id: string;
+    /** The volume's name, or its drive ("E:") on Windows. */
+    name: string;
+    /** Where it is mounted, to show the person. */
+    path: string;
+    /** The card's root folder. It lists and reads, and can't change the card. */
+    folder: FileSystemDirectoryHandle;
+}
+
+/** Call `listener` with the memory cards in the computer: once when the first
+ *  check answers (the cards already in, maybe none), then whenever they change
+ *  (a card put in or taken out), until the function it returns is called. */
+declare function onMemoryCards(listener: (cards: MemoryCard[]) => void): () => void;
+
+// src/catalog/naming.ts
+
+/** What a name is made from. A CatalogPhoto is one, given its folder's name. */
+export interface NameSubject {
+    /** The file's name with its extension: {name} and {ext}. */
+    filename: string;
+    /** Date tokens read dateTimeOriginal, {subsec} subSecTimeOriginal. */
+    exif: ExifData;
+    /** The capture time in ms when the EXIF has none. */
+    dateCreated?: number;
+    /** {folder}: the name of the folder the file is in. */
+    folderName?: string;
+}
+
+export type NameCase = "asis" | "lower" | "upper";
+
+export interface NameOptions {
+    /** The subject's place in its batch, from 0: {seq} and {letter}. */
+    index?: number;
+    /** {seq} of the first subject. Default 1. */
+    seqStart?: number;
+    /** Added to {seq} per subject. Default 1. */
+    seqStep?: number;
+    /** Zero-padded width of {seq} without its own width. Default 3. */
+    seqPad?: number;
+    /** Case of the whole name. Default "asis". */
+    caseMode?: NameCase;
+}
+
+export interface NameToken {
+    /** The text to insert into a template. */
+    insert: string;
+    label: string;
+    /** What it renders as for a typical photo. */
+    sample: string;
+}
+
+/** Every token, grouped for a palette that inserts them into a template. */
+declare const NAME_TOKENS: readonly {
+    group: string;
+    tokens: readonly NameToken[];
+}[];
+
+/** A file's base name (no extension) from `template`: tokens filled, unknown
+ *  ones dropped, every character no file system takes replaced by "_", doubled
+ *  separators an empty token leaves collapsed, and no separator or dot at
+ *  either end. Empty when nothing is left. */
+declare function renderName(template: string, subject: NameSubject, options?: NameOptions): string;
+
+/** A folder path from `template`, "/" or "\" between its folders: each folder
+ *  rendered as renderName renders a name, the empty ones left out, joined by
+ *  "/". "" when nothing is left. No folder can be "." or "..". */
+declare function renderFolder(template: string, subject: NameSubject, options?: NameOptions): string;
+
+/** `text` with its tokens filled, for a caption or a headline: values are kept
+ *  as they are (a shutter of 1/250 stays 1/250) and a {word} that is no token
+ *  stays as written. */
+declare function expandName(text: string, subject: NameSubject, options?: NameOptions): string;
+
+/** The {tokens} of `template` that aren't tokens, as written, each once. */
+declare function unknownTokens(template: string): string[];
 
 // src/extensions/api/devtools.ts
 
@@ -6751,6 +7213,7 @@ export interface ExtensionDescriptors {
     uniforms: {
         key: string;
         glslType: string;
+        length?: number;
         default: unknown;
         range?: {
             min: number;
