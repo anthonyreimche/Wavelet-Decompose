@@ -37,11 +37,27 @@ describe("the panel", () => {
     expect(slider("Scale 3")).toMatchObject({ value: 100, min: 0, max: 200, step: 1, defaultValue: 100 });
   });
 
-  it("explains each control on hover, never in the panel", () => {
+  it("groups the opacities as core groups its sliders", () => {
     const { view } = setup();
-    const tips = [...view.container.querySelectorAll("[title]")].map((el) => el.getAttribute("title") ?? "");
-    expect(tips.some((t) => t.includes("finest"))).toBe(true);
-    expect(tips.filter((t) => /px/.test(t))).toHaveLength(5);
+    const stacks = [...view.container.querySelectorAll("[data-slider]")].slice(1).map((el) => el.closest("[data-gap]"));
+    expect(stacks).toHaveLength(5);
+    expect(new Set(stacks).size).toBe(1);
+    expect(stacks[0]?.getAttribute("data-gap")).toBe("2");
+  });
+
+  it("shows an opacity off its step at the nearest step, leaving the edit as it is", () => {
+    const { rig, slider } = setup({ [qualified("scale1")]: 37.5 });
+    expect(slider("Scale 1").value).toBe(38);
+    expect(rig.params()[qualified("scale1")]).toBe(37.5);
+  });
+
+  it("explains each control on hover, never in the panel", () => {
+    const { rig, view, picker } = setup();
+    const [scales, ...opacities] = rig.sliders(view.container);
+    expect(scales.title).toMatch(/finest/);
+    expect(opacities).toHaveLength(5);
+    for (const s of opacities) expect(s.title).toMatch(/px/);
+    expect([...view.container.querySelectorAll("[title]")]).toEqual([picker()]);
     expect(view.container.querySelectorAll("p")).toHaveLength(0);
   });
 
@@ -55,6 +71,27 @@ describe("the panel", () => {
     expect(rig.params()[qualified("draws")]).toBe(0);
   });
 
+  it("keeps a typed opacity inside 0 to 200% and on its step, as the slider shows it", () => {
+    const { rig, slider } = setup();
+    act(() => slider("Scale 3").onChange(500));
+    expect(rig.params()).toEqual({ [qualified("scale3")]: 200, [qualified("draws")]: 3 });
+    act(() => slider("Scale 3").onChange(-80));
+    expect(rig.params()[qualified("scale3")]).toBe(0);
+    act(() => slider("Scale 3").onChange(150.7));
+    expect(rig.params()[qualified("scale3")]).toBe(151);
+    expect(slider("Scale 3").value).toBe(151);
+  });
+
+  it("keeps a typed scale count inside 1 to 7 and whole", () => {
+    const { rig, slider } = setup();
+    act(() => slider("Scales").onChange(12));
+    expect(rig.params()[qualified("scales")]).toBe(7);
+    act(() => slider("Scales").onChange(-3));
+    expect(rig.params()[qualified("scales")]).toBe(1);
+    act(() => slider("Scales").onChange(2.6));
+    expect(rig.params()[qualified("scales")]).toBe(3);
+  });
+
   it("shows as many opacities as scales, and leaves out those past the count when drawing", () => {
     const { rig, view, slider } = setup({ [qualified("scale4")]: 50, [qualified("draws")]: 4 });
     act(() => slider("Scales").onChange(3));
@@ -62,6 +99,15 @@ describe("the panel", () => {
     expect(rig.sliders(view.container).map((s) => s.label)).toEqual(["Scales", "Scale 1", "Scale 2", "Scale 3"]);
     act(() => slider("Scales").onCommit?.());
     expect(rig.commits).toEqual(["Wavelet Decompose: Scales"]);
+  });
+
+  it("pads its body 12px in the dock as core panels do, and adds none inside a mask's card", () => {
+    const docked = setup();
+    expect((docked.view.container.firstElementChild as HTMLElement).style.padding).toBe("12px");
+    cleanup();
+    deactivate();
+    const masked = setup({}, { maskId: "m1" });
+    expect((masked.view.container.firstElementChild as HTMLElement).style.padding).toBe("");
   });
 });
 

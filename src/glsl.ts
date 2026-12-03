@@ -21,7 +21,7 @@
 // a store rounds to nearest on SwiftShader but toward zero through ANGLE's D3D11
 // back end, which would bias the levels low.
 
-import { MAX_SCALES } from "./model";
+import { MAX_SCALES, RANGES } from "./model";
 import { OPACITY_KEYS } from "./params";
 
 /** The reads in one row of a level draw, and the rows a draw reads. */
@@ -44,6 +44,9 @@ vec4 wdHalf4(vec4 v) { return vec4(wdHalfRound(v.x), wdHalfRound(v.y), wdHalfRou
 
 const START_HELPERS = HALF_GLSL;
 
+// The host binds the bag's value as it is, so a preset or paste past the range is held to it here.
+const OPACITY_MIN = RANGES.opacity.min.toFixed(1);
+const OPACITY_MAX = RANGES.opacity.max.toFixed(1);
 const opacityOf = OPACITY_KEYS.map((key, k) => (k < MAX_SCALES - 1 ? `k == ${k} ? ${key} : ` : key)).join("");
 
 /** The level draws' helpers: the HAT row, the radius, and a scale's change (model.ts scaleChange). */
@@ -72,7 +75,7 @@ vec4 wdBlur(ivec2 q, int k) {
 }
 float wdToLinear(float v) { return v <= 0.04045 ? v / 12.92 : pow((max(v, 0.0) + 0.055) / 1.055, 2.4); }
 float wdToSrgb(float v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(max(v, 0.0), 1.0 / 2.4) - 0.055; }
-float wdOpacity(int k) { return (${opacityOf}) / 100.0; }
+float wdOpacity(int k) { return clamp(${opacityOf}, ${OPACITY_MIN}, ${OPACITY_MAX}) / 100.0; }
 float wdChange(float prev, float next, int k) {
   if (view != 0) return (view < 0 || k + 1 == view ? (view < 0 ? -1.0 : 1.0) : 0.0) * (prev - next);
   float o = wdOpacity(k);

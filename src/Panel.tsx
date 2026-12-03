@@ -10,7 +10,7 @@
 // only the mask's copy of the stage shows the scale.
 
 import { DEFAULT_PARAMS, RANGES, RESIDUAL, RESULT, levels, type View } from "./model";
-import { DRAWS_KEY, OPACITY_KEYS, qualified, readParams, viewPatch } from "./params";
+import { DRAWS_KEY, OPACITY_KEYS, qualified, readParams, toRange, viewPatch } from "./params";
 import { React, api } from "./rt";
 import { SCALE_LABEL } from "./stage";
 
@@ -45,7 +45,8 @@ export function WaveletPanel() {
 
   React.useEffect(() => () => api.develop.setViewValues(null, { maskId }), [maskId]);
 
-  const write = (key: string, value: number) => {
+  const write = (key: string, typed: number) => {
+    const value = toRange(typed, key === "scales" ? RANGES.scales : RANGES.opacity);
     const current = readParams(scope.getParams());
     const next =
       key === "scales"
@@ -55,19 +56,18 @@ export function WaveletPanel() {
   };
 
   return (
-    <Stack gap={6} style={{ padding: 8 }}>
-      <div title={SCALES_TIP}>
-        <Slider
-          label="Scales"
-          value={params.scales}
-          min={RANGES.scales.min}
-          max={RANGES.scales.max}
-          step={RANGES.scales.step}
-          defaultValue={DEFAULT_PARAMS.scales}
-          onChange={(value) => write("scales", value)}
-          onCommit={() => scope.commit(`${TITLE}: Scales`)}
-        />
-      </div>
+    <Stack gap={6} style={maskId === null ? { padding: 12 } : undefined}>
+      <Slider
+        label="Scales"
+        title={SCALES_TIP}
+        value={params.scales}
+        min={RANGES.scales.min}
+        max={RANGES.scales.max}
+        step={RANGES.scales.step}
+        defaultValue={DEFAULT_PARAMS.scales}
+        onChange={(value) => write("scales", value)}
+        onCommit={() => scope.commit(`${TITLE}: Scales`)}
+      />
       <Field label="Show">
         <Select
           ariaLabel="Show"
@@ -77,11 +77,13 @@ export function WaveletPanel() {
           onChange={(value) => setView(Number(value))}
         />
       </Field>
-      {OPACITY_KEYS.slice(0, params.scales).map((key, k) => (
-        <div key={key} title={scaleTip(k + 1)}>
+      <Stack gap={2}>
+        {OPACITY_KEYS.slice(0, params.scales).map((key, k) => (
           <Slider
+            key={key}
             label={SCALE_LABEL(k + 1)}
-            value={params.opacity[k]}
+            title={scaleTip(k + 1)}
+            value={Math.round(params.opacity[k] / RANGES.opacity.step) * RANGES.opacity.step}
             min={RANGES.opacity.min}
             max={RANGES.opacity.max}
             step={RANGES.opacity.step}
@@ -89,8 +91,8 @@ export function WaveletPanel() {
             onChange={(value) => write(key, value)}
             onCommit={() => scope.commit(`${TITLE}: ${SCALE_LABEL(k + 1)}`)}
           />
-        </div>
-      ))}
+        ))}
+      </Stack>
     </Stack>
   );
 }

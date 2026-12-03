@@ -171,7 +171,7 @@ const ui = {
       { "aria-label": props.ariaLabel, title: props.title, value: props.value, onChange: (ev: React.ChangeEvent<HTMLSelectElement>) => props.onChange(ev.target.value) },
       (props.options ?? []).map((o) => e("option", { key: o.value, value: o.value }, o.label)),
     ),
-  Stack: (props: StackProps) => e("div", null, props.children),
+  Stack: (props: StackProps) => e("div", { "data-gap": props.gap, style: props.style }, props.children),
 };
 
 /** Wraps a plain object so reading a member it lacks throws, naming the member. */

@@ -23,6 +23,10 @@ type Patch = Record<string, number>;
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const clamp = (v: number, r: { min: number; max: number }) => Math.min(Math.max(v, r.min), r.max);
 
+/** A value set from the panel, held to its range and step: core's Slider passes a typed value through as typed. */
+export const toRange = (v: number, r: { min: number; max: number; step: number }): number =>
+  clamp(Math.round(v / r.step) * r.step, r);
+
 /** `bag` is the host's untyped per-photo bag; a missing or mistyped value reads as the default. */
 export function readParams(bag: Bag): Params {
   const scales = bag[qualified("scales")];

@@ -77,6 +77,10 @@ describe("the stage", () => {
     for (const p of passes.filter((p) => p.name.endsWith("levels"))) expect(p.helpers).toContain("uSourceSize");
   });
 
+  it("holds each opacity to 0 to 200% itself, as the host binds the bag's value unclamped", () => {
+    for (const p of passes.filter((p) => p.name.endsWith("levels"))) expect(body(p.helpers, "wdOpacity")).toMatch(/clamp\(.*0\.0,\s*200\.0\)/);
+  });
+
   it("can run inside masks", () => {
     expect(stage.mask).toEqual({ maskable: true });
   });
