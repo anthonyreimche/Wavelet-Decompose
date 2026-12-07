@@ -4,8 +4,8 @@
 // retouch skin isn't sharpened back first.
 
 import { INLINE_GLSL, PASSES } from "./glsl";
-import { DEFAULT_PARAMS, RANGES, RESULT } from "./model";
-import { DRAWS_KEY, OPACITY_KEYS, STAGE_ID, VIEW_KEY } from "./params";
+import { DEFAULT_PARAMS, RANGES, RESULT, levels } from "./model";
+import { DRAWS_KEY, OPACITY_KEYS, STAGE_ID, VIEW_KEY, readParams } from "./params";
 import type { ProcessingStageContribution, UniformDeclaration } from "./safelight";
 
 export const SCALE_LABEL = (k: number): string => `Scale ${k}`;
@@ -26,8 +26,8 @@ const OPACITY: UniformDeclaration[] = OPACITY_KEYS.map((key, k) => ({
   label: SCALE_LABEL(k + 1),
 }));
 
-const DRAWS: UniformDeclaration = { key: DRAWS_KEY, glslType: "int", default: 0 };
-const VIEW: UniformDeclaration = { key: VIEW_KEY, glslType: "int", default: RESULT };
+const DRAWS: UniformDeclaration = { key: DRAWS_KEY, glslType: "int", default: 0, computed: true };
+const VIEW: UniformDeclaration = { key: VIEW_KEY, glslType: "int", default: RESULT, computed: true };
 
 const UNIFORMS = new Map([SCALES, ...OPACITY, DRAWS, VIEW].map((u) => [u.key, u]));
 const uniform = (key: string): UniformDeclaration => {
@@ -55,6 +55,7 @@ export function waveletStage(): ProcessingStageContribution {
       iterations: { key: DRAWS_KEY, max: pass.maxDraws },
       uniforms: pass.keys.map(uniform),
     })),
+    computeUniforms: ({ paramBag }) => ({ [DRAWS_KEY]: levels(readParams(paramBag)), [VIEW_KEY]: RESULT }),
     dormantWhen: { [DRAWS_KEY]: 0 },
     mask: { maskable: true },
   };

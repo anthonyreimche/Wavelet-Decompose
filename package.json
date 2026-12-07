@@ -1,7 +1,7 @@
 {
   "name": "safelight-wavelet-decompose",
   "private": true,
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Wavelet Decompose extension for Safelight: wavelet detail scales, each with its own opacity.",
   "type": "module",
   "scripts": {

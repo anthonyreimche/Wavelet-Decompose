@@ -3,8 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import { INLINE_GLSL, PASSES, READS_PER_LEVEL_DRAW, READS_PER_ROW, ROWS_PER_DRAW } from "../src/glsl";
-import { MAX_SCALES } from "../src/model";
-import { EDIT_KEYS, OPACITY_KEYS } from "../src/params";
+import { MAX_SCALES, RESULT } from "../src/model";
+import { EDIT_KEYS, OPACITY_KEYS, qualified } from "../src/params";
 import { waveletStage } from "../src/stage";
 
 const stage = waveletStage();
@@ -27,6 +27,11 @@ const count = (src: string, re: RegExp) => (src.match(re) ?? []).length;
 const FETCH = /\b(?:fetchPrev4|fetchInput)\s*\(/g;
 
 describe("the stage", () => {
+  it("flags the worked-out draw count and view so History ignores them", () => {
+    const flagged = (stage.uniforms ?? []).filter((u) => u.computed).map((u) => u.key);
+    expect(flagged.sort()).toEqual(["draws", "view"]);
+  });
+
   it("reads the edited image display-encoded, as GIMP's R'G'B' holds it", () => {
     expect(stage).toMatchObject({
       phase: "display-adjust",
@@ -128,5 +133,14 @@ describe("a draw's cost and what ANGLE's D3D11 back end needs", () => {
 
   it("never raises a negative number to a power", () => {
     for (const p of passes) for (const call of (p.helpers.match(/pow\(([^,]*),/g) ?? [])) expect(call).toContain("max(");
+  });
+});
+
+describe("computed values for a photo never opened in Develop", () => {
+  it("works the draw count out from the scales and opacities alone, and leaves the view at the result", async () => {
+    const paramBag = { [qualified("scales")]: 4, [qualified("scale2")]: 50 };
+    const input = { photo: {} as never, paramBag, sourceSize: { width: 1, height: 1 }, readSourceSample: async () => null };
+    expect(await stage.computeUniforms?.(input)).toEqual({ draws: 2, view: RESULT });
+    expect(await stage.computeUniforms?.({ ...input, paramBag: {} })).toEqual({ draws: 0, view: RESULT });
   });
 });

@@ -134,11 +134,13 @@ float wdChange(float prev, float next, int k) {
 })), L = {
 	key: c,
 	glslType: "int",
-	default: 0
+	default: 0,
+	computed: !0
 }, R = {
 	key: l,
 	glslType: "int",
-	default: 0
+	default: 0,
+	computed: !0
 }, z = new Map([
 	F,
 	...I,
@@ -172,6 +174,10 @@ function V() {
 			},
 			uniforms: e.keys.map(B)
 		})),
+		computeUniforms: ({ paramBag: e }) => ({
+			[c]: n(m(e)),
+			[l]: 0
+		}),
 		dormantWhen: { [c]: 0 },
 		mask: { maskable: !0 }
 	};
@@ -253,7 +259,7 @@ function Y() {
 var X = `${i}.panel`, Z = null;
 function Q() {
 	let e = b.stores.useDevelopStore.getState();
-	e.setDynParams(_()), e.commitEdit("Wavelet Decompose reset");
+	e.setDynParams(_()), e.commitEdit("Wavelet Decompose reset", { detail: "All settings" });
 }
 function $(e) {
 	x(e), e.registerProcessingStage(V()), e.registerPanel({
