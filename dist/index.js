@@ -184,28 +184,19 @@ function V() {
 }
 //#endregion
 //#region src/Panel.tsx
-var H = "Wavelet Decompose", U = "How many sizes of detail the photo splits into. Scale 1 is the finest; each scale after it holds detail twice the size, and the residual keeps what is coarser still.", W = (e) => `Detail about ${2 ** e} px across in the full-size photo. 0% removes it, 100% keeps it, 200% doubles it.`, G = "What the canvas shows: the result, one scale on its own as a grey detail layer, or the residual left once every scale is taken away. Shown here only; the edit keeps the result.", K = {
-	value: "0",
-	label: "Result"
-}, q = {
-	value: "-1",
-	label: "Residual"
-}, J = (e) => ({
-	value: String(e),
-	label: P(e)
-});
-function Y() {
-	let { Slider: r } = b.components, { Field: i, Select: a, Stack: s } = b.ui, l = b.develop.useParamScope(), d = m(l.getParams()), { maskId: f } = l, [h, g] = y.useState(0), _ = h > d.scales ? 0 : h;
+var H = "Wavelet Decompose", U = "How many sizes of detail the photo splits into. Scale 1 is the finest; each scale after it holds detail twice the size, and the residual keeps what is coarser still.", W = "Detail about {size} px across in the full-size photo. 0% removes it, 100% keeps it, 200% doubles it.", G = "What the canvas shows: the result, one scale on its own as a grey detail layer, or the residual left once every scale is taken away. Shown here only; the edit keeps the result.";
+function K() {
+	let { Slider: r } = b.components, { Field: i, Select: a, Stack: s } = b.ui, l = b.develop.useParamScope(), d = b.i18n.useT(), f = (e) => d("Scale {number}", { number: e }), h = m(l.getParams()), { maskId: g } = l, [_, x] = y.useState(0), S = _ > h.scales ? 0 : _;
 	y.useEffect(() => {
-		h !== _ && g(_);
-	}, [h, _]), y.useEffect(() => {
-		b.develop.setViewValues(v(d, _), { maskId: f });
+		_ !== S && x(S);
+	}, [_, S]), y.useEffect(() => {
+		b.develop.setViewValues(v(h, S), { maskId: g });
 	}, [
-		f,
-		_,
-		d.scales
-	]), y.useEffect(() => () => b.develop.setViewValues(null, { maskId: f }), [f]);
-	let x = (e, r) => {
+		g,
+		S,
+		h.scales
+	]), y.useEffect(() => () => b.develop.setViewValues(null, { maskId: g }), [g]);
+	let C = (e, r) => {
 		let i = p(r, e === "scales" ? t.scales : t.opacity), a = m(l.getParams()), s = e === "scales" ? {
 			...a,
 			scales: i
@@ -220,64 +211,73 @@ function Y() {
 	};
 	return /* @__PURE__ */ y.createElement(s, {
 		gap: 6,
-		style: f === null ? { padding: 12 } : void 0
+		style: g === null ? { padding: 12 } : void 0
 	}, /* @__PURE__ */ y.createElement(r, {
-		label: "Scales",
-		title: U,
-		value: d.scales,
+		label: d("Scales"),
+		title: d(U),
+		value: h.scales,
 		min: t.scales.min,
 		max: t.scales.max,
 		step: t.scales.step,
 		defaultValue: e.scales,
-		onChange: (e) => x("scales", e),
+		onChange: (e) => C("scales", e),
 		onCommit: () => l.commit(`${H}: Scales`)
-	}), /* @__PURE__ */ y.createElement(i, { label: "Show" }, /* @__PURE__ */ y.createElement(a, {
-		ariaLabel: "Show",
-		title: G,
-		value: String(_),
+	}), /* @__PURE__ */ y.createElement(i, { label: d("Show") }, /* @__PURE__ */ y.createElement(a, {
+		ariaLabel: d("Show"),
+		title: d(G),
+		value: String(S),
 		options: [
-			K,
-			...Array.from({ length: d.scales }, (e, t) => J(t + 1)),
-			q
+			{
+				value: "0",
+				label: d("Result")
+			},
+			...Array.from({ length: h.scales }, (e, t) => ({
+				value: String(t + 1),
+				label: f(t + 1)
+			})),
+			{
+				value: "-1",
+				label: d("Residual")
+			}
 		],
-		onChange: (e) => g(Number(e))
-	})), /* @__PURE__ */ y.createElement(s, { gap: 2 }, o.slice(0, d.scales).map((n, i) => /* @__PURE__ */ y.createElement(r, {
+		onChange: (e) => x(Number(e))
+	})), /* @__PURE__ */ y.createElement(s, { gap: 2 }, o.slice(0, h.scales).map((n, i) => /* @__PURE__ */ y.createElement(r, {
 		key: n,
-		label: P(i + 1),
-		title: W(i + 1),
-		value: Math.round(d.opacity[i] / t.opacity.step) * t.opacity.step,
+		label: f(i + 1),
+		title: d(W, { size: 2 ** (i + 1) }),
+		value: Math.round(h.opacity[i] / t.opacity.step) * t.opacity.step,
 		min: t.opacity.min,
 		max: t.opacity.max,
 		step: t.opacity.step,
 		defaultValue: e.opacity[i],
-		onChange: (e) => x(n, e),
+		onChange: (e) => C(n, e),
 		onCommit: () => l.commit(`${H}: ${P(i + 1)}`)
 	}))));
 }
 //#endregion
 //#region src/index.tsx
-var X = `${i}.panel`, Z = null;
-function Q() {
+var q = `${i}.panel`, J = null;
+function Y() {
 	let e = b.stores.useDevelopStore.getState();
 	e.setDynParams(_()), e.commitEdit("Wavelet Decompose reset", { detail: "All settings" });
 }
-function $(e) {
+function X(e) {
 	x(e), e.registerProcessingStage(V()), e.registerPanel({
-		id: X,
+		id: q,
 		title: "Wavelet Decompose",
-		component: Y,
+		component: K,
 		defaultDock: {
 			module: "develop",
 			direction: "right",
 			width: 280
 		},
 		modules: ["develop"],
-		onReset: Q,
+		onReset: Y,
 		mask: {
-			component: Y,
+			component: K,
 			owns: [...s, c].map(u)
 		}
-	}), Z?.(), Z = e.stores.useDevelopStore.subscribe((e, t) => {
+	}), J?.(), J = e.stores.useDevelopStore.subscribe((e, t) => {
 		if (e.params.masks !== t.params.masks) for (let n of e.params.masks) {
 			if (t.params.masks.some((e) => e.id === n.id && e.bag === n.bag)) continue;
 			let r = n.bag ? g(n.bag) : null;
@@ -288,10 +288,10 @@ function $(e) {
 		n && e.setDynParams(n);
 	});
 }
-function ee() {
-	Z?.(), Z = null;
+function Z() {
+	J?.(), J = null;
 }
 //#endregion
-export { X as PANEL_ID, $ as activate, ee as deactivate };
+export { q as PANEL_ID, X as activate, Z as deactivate };
 
 //# sourceMappingURL=index.js.map

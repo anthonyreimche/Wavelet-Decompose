@@ -17,19 +17,17 @@ import { SCALE_LABEL } from "./stage";
 const TITLE = "Wavelet Decompose";
 const SCALES_TIP =
   "How many sizes of detail the photo splits into. Scale 1 is the finest; each scale after it holds detail twice the size, and the residual keeps what is coarser still.";
-const scaleTip = (k: number): string =>
-  `Detail about ${2 ** k} px across in the full-size photo. 0% removes it, 100% keeps it, 200% doubles it.`;
+const SCALE_TIP = "Detail about {size} px across in the full-size photo. 0% removes it, 100% keeps it, 200% doubles it.";
 
 const SHOW_TIP =
   "What the canvas shows: the result, one scale on its own as a grey detail layer, or the residual left once every scale is taken away. Shown here only; the edit keeps the result.";
-const SHOW_RESULT = { value: String(RESULT), label: "Result" };
-const SHOW_RESIDUAL = { value: String(RESIDUAL), label: "Residual" };
-const showScale = (k: number) => ({ value: String(k), label: SCALE_LABEL(k) });
 
 export function WaveletPanel() {
   const { Slider } = api.components;
   const { Field, Select, Stack } = api.ui;
   const scope = api.develop.useParamScope();
+  const t = api.i18n.useT();
+  const scaleLabel = (k: number) => t("Scale {number}", { number: k });
   const params = readParams(scope.getParams());
   const { maskId } = scope;
   const [view, setView] = React.useState<View>(RESULT);
@@ -58,8 +56,8 @@ export function WaveletPanel() {
   return (
     <Stack gap={6} style={maskId === null ? { padding: 12 } : undefined}>
       <Slider
-        label="Scales"
-        title={SCALES_TIP}
+        label={t("Scales")}
+        title={t(SCALES_TIP)}
         value={params.scales}
         min={RANGES.scales.min}
         max={RANGES.scales.max}
@@ -68,12 +66,16 @@ export function WaveletPanel() {
         onChange={(value) => write("scales", value)}
         onCommit={() => scope.commit(`${TITLE}: Scales`)}
       />
-      <Field label="Show">
+      <Field label={t("Show")}>
         <Select
-          ariaLabel="Show"
-          title={SHOW_TIP}
+          ariaLabel={t("Show")}
+          title={t(SHOW_TIP)}
           value={String(shown)}
-          options={[SHOW_RESULT, ...Array.from({ length: params.scales }, (_, k) => showScale(k + 1)), SHOW_RESIDUAL]}
+          options={[
+            { value: String(RESULT), label: t("Result") },
+            ...Array.from({ length: params.scales }, (_, k) => ({ value: String(k + 1), label: scaleLabel(k + 1) })),
+            { value: String(RESIDUAL), label: t("Residual") },
+          ]}
           onChange={(value) => setView(Number(value))}
         />
       </Field>
@@ -81,8 +83,8 @@ export function WaveletPanel() {
         {OPACITY_KEYS.slice(0, params.scales).map((key, k) => (
           <Slider
             key={key}
-            label={SCALE_LABEL(k + 1)}
-            title={scaleTip(k + 1)}
+            label={scaleLabel(k + 1)}
+            title={t(SCALE_TIP, { size: 2 ** (k + 1) })}
             value={Math.round(params.opacity[k] / RANGES.opacity.step) * RANGES.opacity.step}
             min={RANGES.opacity.min}
             max={RANGES.opacity.max}

@@ -1,0 +1,11 @@
+{
+  "Wavelet Decompose": "Wavelet-Zerlegung",
+  "Scales": "Skalen",
+  "How many sizes of detail the photo splits into. Scale 1 is the finest; each scale after it holds detail twice the size, and the residual keeps what is coarser still.": "In wie viele Detailgrößen das Foto zerlegt wird. Skala 1 ist die feinste; jede weitere Skala enthält doppelt so große Details, und der Rest behält, was noch gröber ist.",
+  "Show": "Anzeigen",
+  "What the canvas shows: the result, one scale on its own as a grey detail layer, or the residual left once every scale is taken away. Shown here only; the edit keeps the result.": "Was die Arbeitsfläche zeigt: das Ergebnis, eine einzelne Skala als graue Detailebene oder den Rest, der bleibt, wenn alle Skalen abgezogen sind. Nur hier angezeigt; die Bearbeitung behält das Ergebnis.",
+  "Result": "Ergebnis",
+  "Residual": "Rest",
+  "Scale {number}": "Skala {number}",
+  "Detail about {size} px across in the full-size photo. 0% removes it, 100% keeps it, 200% doubles it.": "Details von etwa {size} px Breite im Foto in voller Größe. 0 % entfernt sie, 100 % behält sie bei, 200 % verdoppelt sie."
+}

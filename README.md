@@ -38,6 +38,10 @@ Decompose to a mask from the Masking panel's Adjust tab. Show works there too:
 it shows the scale or the residual inside the mask only, with the rest of the
 photo as it was.
 
+## Languages
+
+From 1.2.0, on Safelight 3.2.11 or newer, the panel follows Safelight's language: English, French, German, Simplified Chinese and Traditional Chinese. The translations are in `locales/`, keyed by the English text. Undo's step names stay in English, because they are saved with the edit.
+
 ## The math
 
 - **The levels:** each level is the one before it blurred by a HAT kernel

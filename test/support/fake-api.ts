@@ -28,7 +28,7 @@ import { EXT_ID as EXTENSION_ID } from "../../src/params";
 /** The members of SafelightAPI this fake implements, typed against the real thing. */
 type FakeMembers = Pick<
   SafelightAPI,
-  "version" | "extensionId" | "react" | "registerPanel" | "registerProcessingStage" | "unregisterProcessingStage"
+  "version" | "extensionId" | "react" | "registerPanel" | "registerProcessingStage" | "unregisterProcessingStage" | "i18n"
 > & {
   components: Pick<SafelightAPI["components"], "Slider">;
   develop: Pick<SafelightAPI["develop"], "useParamScope" | "setViewValues">;
@@ -67,17 +67,32 @@ export interface Rig {
   viewValues: (Record<string, unknown> | null)[];
   /** The mask each of those sets was for, null for the photo's. */
   viewMasks: (string | null)[];
+  /** Every key the extension asked api.i18n for, in any language. */
+  asked: Set<string>;
 }
 
 export interface FakeOptions {
   /** Panels read and write as a mask's sub-panel, still over the photo's bag. */
   maskId?: string;
+  /** The interface's language, and the extension's locale file for it. */
+  language?: string;
+  messages?: Record<string, string>;
 }
+
+/** Fills `{name}` placeholders the way core does; plural forms aren't needed here. */
+const fill = (text: string, values?: Readonly<Record<string, string | number>>): string =>
+  text.replace(/\{(\w+)\}/g, (token, name: string) => (values?.[name] === undefined ? token : String(values[name])));
 
 export function fakeApi(initial: Record<string, unknown> = {}, options: FakeOptions = {}): Rig {
   const panels: PanelContribution[] = [];
   const stages: ProcessingStageContribution[] = [];
   const commits: string[] = [];
+  const asked = new Set<string>();
+  const language = options.language ?? "en";
+  const t = (key: string, values?: Readonly<Record<string, string | number>>): string => {
+    asked.add(key);
+    return fill(options.messages?.[key] ?? key, values);
+  };
   const defaults = new Map<string, unknown>();
   const develop = create<FakeDevelop>()((set) => ({
     paramBag: { ...initial },
@@ -127,6 +142,13 @@ export function fakeApi(initial: Record<string, unknown> = {}, options: FakeOpti
       for (const u of c.uniforms) defaults.set(`${c.id}.${u.key}`, u.default);
     },
     unregisterProcessingStage: (id) => void unregistered.push(id),
+    i18n: {
+      t,
+      useT: () => t,
+      language: () => language,
+      useLanguage: () => language,
+      onChange: () => () => {},
+    },
     components: { Slider },
     develop: {
       useParamScope,
@@ -148,6 +170,7 @@ export function fakeApi(initial: Record<string, unknown> = {}, options: FakeOpti
     unregistered,
     viewValues,
     viewMasks,
+    asked,
     replace: (params) => develop.setState({ paramBag: { ...params } }),
     setMasks: (masks) => develop.setState({ params: { masks } }),
     maskBag: (id) => develop.getState().params.masks.find((m) => m.id === id)?.bag,

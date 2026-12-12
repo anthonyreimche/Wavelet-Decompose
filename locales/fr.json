@@ -1,0 +1,11 @@
+{
+  "Wavelet Decompose": "Décomposition en ondelettes",
+  "Scales": "Échelles",
+  "How many sizes of detail the photo splits into. Scale 1 is the finest; each scale after it holds detail twice the size, and the residual keeps what is coarser still.": "Nombre de tailles de détail en lesquelles la photo est décomposée. L'échelle 1 est la plus fine ; chaque échelle suivante contient des détails deux fois plus grands, et le résidu garde ce qui est plus grossier encore.",
+  "Show": "Afficher",
+  "What the canvas shows: the result, one scale on its own as a grey detail layer, or the residual left once every scale is taken away. Shown here only; the edit keeps the result.": "Ce qu'affiche le canevas : le résultat, une seule échelle sous forme de calque de détail gris, ou le résidu qui reste une fois toutes les échelles retirées. Affiché ici uniquement ; la retouche garde le résultat.",
+  "Result": "Résultat",
+  "Residual": "Résidu",
+  "Scale {number}": "Échelle {number}",
+  "Detail about {size} px across in the full-size photo. 0% removes it, 100% keeps it, 200% doubles it.": "Détails d'environ {size} px de large dans la photo en taille réelle. 0 % les supprime, 100 % les garde, 200 % les double."
+}

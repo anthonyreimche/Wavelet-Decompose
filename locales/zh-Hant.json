@@ -1,0 +1,11 @@
+{
+  "Wavelet Decompose": "小波分解",
+  "Scales": "尺度",
+  "How many sizes of detail the photo splits into. Scale 1 is the finest; each scale after it holds detail twice the size, and the residual keeps what is coarser still.": "相片要拆分成多少種細節大小。尺度 1 最精細；之後每個尺度的細節都是前一個的兩倍大，殘差保留更粗的部分。",
+  "Show": "顯示",
+  "What the canvas shows: the result, one scale on its own as a grey detail layer, or the residual left once every scale is taken away. Shown here only; the edit keeps the result.": "畫布顯示的內容：結果、單獨一個尺度（灰色細節圖層），或移除所有尺度後剩下的殘差。僅在此處顯示；編輯會保留結果。",
+  "Result": "結果",
+  "Residual": "殘差",
+  "Scale {number}": "尺度 {number}",
+  "Detail about {size} px across in the full-size photo. 0% removes it, 100% keeps it, 200% doubles it.": "全尺寸相片中約 {size} px 寬的細節。0% 將其移除，100% 保持不變，200% 使其加倍。"
+}
